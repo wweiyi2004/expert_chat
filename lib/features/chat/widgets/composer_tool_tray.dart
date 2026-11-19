@@ -136,14 +136,7 @@ class ComposerToolTray extends StatelessWidget {
             ),
           ),
         ),
-      if (onToggleSearch != null)
-        _ComposerPlusAction(
-          icon: Icons.travel_explore,
-          label: searchMode.composerLabel,
-          selected: searchMode != SearchMode.off,
-          enabled: true,
-          onTap: onToggleSearch,
-        ),
+      // 联网三态已常驻输入区（设计 §06），托盘不再重复提供入口。
       if (documentEditAvailable)
         _ComposerPlusAction(
           icon: Icons.edit_document,

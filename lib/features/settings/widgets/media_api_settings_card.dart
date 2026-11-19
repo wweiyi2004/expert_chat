@@ -147,7 +147,8 @@ class _OptionalApiCardState extends State<MediaApiSettingsCard> {
                 voice: MediaApiConfig.aliyunQwen3DefaultVoice,
                 speechProtocol: SpeechApiProtocol.aliyunModelStudio,
               ),
-        SpeechApiProtocol.openAiAudio => const MediaApiConfig(
+        SpeechApiProtocol.openAiAudio ||
+        SpeechApiProtocol.deepseekTools => const MediaApiConfig(
           voice: '',
           speechProtocol: SpeechApiProtocol.openAiAudio,
         ),

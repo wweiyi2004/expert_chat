@@ -135,18 +135,17 @@ class SettingsController extends AsyncNotifier<SettingsState> {
       return;
     }
     final storage = ref.read(secureStorageProvider);
-    if (_current.active?.id == profileId) {
-      state = AsyncData(_current.copyWith(apiKey: apiKey));
-    }
     final previous = _profileKeyWrites[profileId] ?? Future<void>.value();
-    final write = previous
-        .catchError((Object _) {})
-        .then(
-          (_) => storage.write(
-            key: providerApiKeyStorageKey(profileId),
-            value: apiKey,
-          ),
-        );
+    final write = previous.catchError((Object _) {}).then((_) async {
+      await storage.write(
+        key: providerApiKeyStorageKey(profileId),
+        value: apiKey,
+      );
+      if (!ref.mounted) return;
+      if (_current.active?.id == profileId) {
+        state = AsyncData(_current.copyWith(apiKey: apiKey));
+      }
+    });
     _profileKeyWrites[profileId] = write;
     try {
       await write;
@@ -195,26 +194,20 @@ class SettingsController extends AsyncNotifier<SettingsState> {
 
   Future<void> setSearchMode(SearchMode mode) async {
     if (_current.searchMode == mode) return;
+    final saved = await ref
+        .read(sharedPrefsProvider)
+        .setString(kSettingsComposerSearchMode, mode.wire);
+    if (!saved) throw StateError('搜索设置保存失败');
     state = AsyncData(_current.copyWith(searchMode: mode));
-    try {
-      await ref
-          .read(sharedPrefsProvider)
-          .setString(kSettingsComposerSearchMode, mode.wire);
-    } catch (_) {
-      // Widget tests override settings without SharedPreferences.
-    }
   }
 
   Future<void> setImageGenMode(ImageGenMode mode) async {
     if (_current.imageGenMode == mode) return;
+    final saved = await ref
+        .read(sharedPrefsProvider)
+        .setString(kSettingsComposerImageGenMode, mode.wire);
+    if (!saved) throw StateError('配图设置保存失败');
     state = AsyncData(_current.copyWith(imageGenMode: mode));
-    try {
-      await ref
-          .read(sharedPrefsProvider)
-          .setString(kSettingsComposerImageGenMode, mode.wire);
-    } catch (_) {
-      // Widget tests override settings without SharedPreferences.
-    }
   }
 
   Future<void> setReasoningEffort(ReasoningEffort effort) async {

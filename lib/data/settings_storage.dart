@@ -33,6 +33,8 @@ class SettingsStorage {
   final Future<String> Function() freshGatewayToken;
 
   Future<SettingsState> load() async {
+    // Reject damaged Gateway JSON before any startup migration can overwrite it.
+    var gateway = readGateway(prefs);
     // Read before first-run profile migration writes defaults.
     final existingInstall =
         prefs.containsKey(kSettingsProfiles) ||
@@ -174,7 +176,6 @@ class SettingsStorage {
       await secure.write(key: activeTtsProfileSecureKey, value: ttsApiKey);
     }
     final asrApiKey = await secure.read(key: kSettingsAsrApiKeySecure) ?? '';
-    var gateway = readGateway(prefs);
     if (gateway == null) {
       gateway = migrateLegacyGateway(prefs);
       await prefs.setString(kSettingsGateway, jsonEncode(gateway.toJson()));
@@ -345,17 +346,14 @@ class SettingsStorage {
 
   static GatewayConfig? readGateway(SharedPreferences prefs) {
     final raw = prefs.getString(kSettingsGateway);
-    if (raw == null || raw.isEmpty) return null;
+    if (raw == null) return null;
     try {
-      final decoded = jsonDecode(raw);
-      if (decoded is Map<String, dynamic>) {
-        return GatewayConfig.fromJson(decoded);
-      }
-      if (decoded is Map) {
-        return GatewayConfig.fromJson(Map<String, dynamic>.from(decoded));
-      }
-    } catch (_) {}
-    return null;
+      return GatewayConfig.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    } on FormatException {
+      throw const FormatException('Gateway 配置无法解析，原始配置未被覆盖。');
+    } on TypeError {
+      throw const FormatException('Gateway 配置字段类型错误，原始配置未被覆盖。');
+    }
   }
 
   static GatewayConfig migrateLegacyGateway(SharedPreferences prefs) {

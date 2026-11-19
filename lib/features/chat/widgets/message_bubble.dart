@@ -389,31 +389,23 @@ class _MessageBubbleState extends State<MessageBubble> {
                       ),
                     )
                   : BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          scheme.primary,
-                          Color.lerp(scheme.primary, scheme.secondary, 0.22)!,
-                        ],
-                      ),
-                      borderRadius:
+                      // Design §09 `.u-bubble`: a neutral block, not a brand
+                      // gradient. The user's own words are not the loudest
+                      // thing on the page — the answer is.
+                      color: scheme.surfaceContainerHighest,
+                      // §07 排版 pins the tail at 5 regardless of the corner
+                      // preference: it is a directional cue, not a style knob.
+                      borderRadius: BorderRadius.only(
+                        topLeft: const Radius.circular(16),
+                        topRight: const Radius.circular(16),
+                        bottomLeft: const Radius.circular(16),
+                        bottomRight: Radius.circular(
                           Theme.of(
-                            context,
-                          ).extension<AppMetrics>()?.bubbleUser ??
-                          const BorderRadius.only(
-                            topLeft: Radius.circular(20),
-                            topRight: Radius.circular(20),
-                            bottomLeft: Radius.circular(20),
-                            bottomRight: Radius.circular(6),
-                          ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: scheme.primary.withValues(alpha: 0.18),
-                          blurRadius: 16,
-                          offset: const Offset(0, 6),
+                                context,
+                              ).extension<AppMetrics>()?.radiusCitation ??
+                              AppMetrics.fallback.radiusCitation,
                         ),
-                      ],
+                      ),
                     ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -433,9 +425,9 @@ class _MessageBubbleState extends State<MessageBubble> {
                   SelectableText(
                     m.content,
                     style: TextStyle(
-                      color: doc ? scheme.onSurface : scheme.onPrimary,
-                      height: 1.55,
-                      fontSize: 15,
+                      color: scheme.onSurface,
+                      height: 1.65,
+                      fontSize: 14,
                     ),
                   ),
                 ],
@@ -655,38 +647,19 @@ class _MessageBubbleState extends State<MessageBubble> {
                 ),
               if (m.content.isNotEmpty)
                 Container(
-                  margin: EdgeInsets.only(top: hasReasoning ? 10 : 0),
-                  padding: EdgeInsets.symmetric(
-                    horizontal: doc ? 2 : 16,
-                    vertical: doc ? 4 : 14,
+                  margin: EdgeInsets.only(
+                    top: hasReasoning ? 10 : 0,
+                    bottom: doc ? 8 : 4,
                   ),
-                  decoration: doc
-                      ? null
-                      : BoxDecoration(
-                          color: scheme.surfaceContainer,
-                          borderRadius:
-                              Theme.of(
-                                context,
-                              ).extension<AppMetrics>()?.bubbleAssistant ??
-                              const BorderRadius.only(
-                                topLeft: Radius.circular(6),
-                                topRight: Radius.circular(20),
-                                bottomLeft: Radius.circular(20),
-                                bottomRight: Radius.circular(20),
-                              ),
-                          border: Border.all(
-                            color: scheme.outlineVariant.withValues(
-                              alpha: 0.95,
-                            ),
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: scheme.shadow.withValues(alpha: 0.05),
-                              blurRadius: 18,
-                              offset: const Offset(0, 8),
-                            ),
-                          ],
-                        ),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: doc ? 2 : 2,
+                    vertical: doc ? 4 : 4,
+                  ),
+                  // Design §01/§09: the answer is a document, not a bubble.
+                  // A tinted card with a border and a shadow made every reply
+                  // read as a separate object; the design keeps it as body
+                  // text so the conversation reads like a page.
+                  decoration: null,
                   child: _assistantMarkdown(m),
                 ),
             ],
@@ -695,80 +668,84 @@ class _MessageBubbleState extends State<MessageBubble> {
                 citations: m.citations,
                 onTap: (c) => _openUrl(c.url),
               ),
+            if (!widget.isStreaming)
+              WebResultSummary(activities: m.searchActivities),
             if (!widget.isStreaming && m.content.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Row(
-                  children: [
-                    _branchNav(scheme),
-                    IconButton(
-                      iconSize: 18,
-                      tooltip: '复制',
-                      color: scheme.onSurfaceVariant,
-                      icon: const Icon(Icons.copy_outlined),
-                      onPressed: () => _copyMessage(m.content),
-                    ),
-                    if (widget.onRemember != null)
+              HoverRevealActions(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Row(
+                    children: [
+                      _branchNav(scheme),
                       IconButton(
                         iconSize: 18,
-                        tooltip: widget.isRemembered ? '已记住' : '记住这条',
-                        color: widget.isRemembered
-                            ? scheme.primary
-                            : scheme.onSurfaceVariant,
-                        icon: Icon(
-                          widget.isRemembered
-                              ? Icons.bookmark
-                              : Icons.bookmark_add_outlined,
-                        ),
-                        onPressed: widget.isRemembered
-                            ? null
-                            : widget.onRemember,
-                      ),
-                    if (messageHasHtmlPreview(m.content))
-                      IconButton(
-                        iconSize: 18,
-                        tooltip: '本地预览 HTML / SVG',
-                        color: scheme.primary,
-                        icon: const Icon(Icons.visibility_outlined),
-                        onPressed: () {
-                          final snippets = extractHtmlSnippets(m.content);
-                          HtmlPreviewPage.open(context, snippets: snippets);
-                        },
-                      ),
-                    if (widget.onSpeak != null)
-                      IconButton(
-                        iconSize: 18,
-                        tooltip: widget.isSpeaking || widget.isSpeechLoading
-                            ? '停止朗读'
-                            : '朗读',
-                        color: widget.isSpeaking || widget.isSpeechLoading
-                            ? scheme.primary
-                            : scheme.onSurfaceVariant,
-                        icon: widget.isSpeechLoading
-                            ? const SizedBox.square(
-                                dimension: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : Icon(
-                                widget.isSpeaking
-                                    ? Icons.stop_circle_outlined
-                                    : Icons.volume_up_outlined,
-                              ),
-                        // Loading can be a cloud request. Keep this tappable
-                        // so the user can cancel before audio starts.
-                        onPressed: widget.onSpeak,
-                      ),
-                    if (widget.onRegenerate != null)
-                      IconButton(
-                        iconSize: 18,
-                        tooltip: '重新生成（新分支）',
+                        tooltip: '复制',
                         color: scheme.onSurfaceVariant,
-                        icon: const Icon(Icons.refresh),
-                        onPressed: widget.onRegenerate,
+                        icon: const Icon(Icons.copy_outlined),
+                        onPressed: () => _copyMessage(m.content),
                       ),
-                  ],
+                      if (widget.onRemember != null)
+                        IconButton(
+                          iconSize: 18,
+                          tooltip: widget.isRemembered ? '已记住' : '记住这条',
+                          color: widget.isRemembered
+                              ? scheme.primary
+                              : scheme.onSurfaceVariant,
+                          icon: Icon(
+                            widget.isRemembered
+                                ? Icons.bookmark
+                                : Icons.bookmark_add_outlined,
+                          ),
+                          onPressed: widget.isRemembered
+                              ? null
+                              : widget.onRemember,
+                        ),
+                      if (messageHasHtmlPreview(m.content))
+                        IconButton(
+                          iconSize: 18,
+                          tooltip: '本地预览 HTML / SVG',
+                          color: scheme.primary,
+                          icon: const Icon(Icons.visibility_outlined),
+                          onPressed: () {
+                            final snippets = extractHtmlSnippets(m.content);
+                            HtmlPreviewPage.open(context, snippets: snippets);
+                          },
+                        ),
+                      if (widget.onSpeak != null)
+                        IconButton(
+                          iconSize: 18,
+                          tooltip: widget.isSpeaking || widget.isSpeechLoading
+                              ? '停止朗读'
+                              : '朗读',
+                          color: widget.isSpeaking || widget.isSpeechLoading
+                              ? scheme.primary
+                              : scheme.onSurfaceVariant,
+                          icon: widget.isSpeechLoading
+                              ? const SizedBox.square(
+                                  dimension: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : Icon(
+                                  widget.isSpeaking
+                                      ? Icons.stop_circle_outlined
+                                      : Icons.volume_up_outlined,
+                                ),
+                          // Loading can be a cloud request. Keep this tappable
+                          // so the user can cancel before audio starts.
+                          onPressed: widget.onSpeak,
+                        ),
+                      if (widget.onRegenerate != null)
+                        IconButton(
+                          iconSize: 18,
+                          tooltip: '重新生成（新分支）',
+                          color: scheme.onSurfaceVariant,
+                          icon: const Icon(Icons.refresh),
+                          onPressed: widget.onRegenerate,
+                        ),
+                    ],
+                  ),
                 ),
               ),
           ],
@@ -1109,32 +1086,111 @@ class _CitationBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final metrics =
+        Theme.of(context).extension<AppMetrics>() ?? AppMetrics.fallback;
     final n = int.tryParse(number.trim());
     final match = citations.where((c) => c.index == n);
     final url = match.isEmpty ? null : match.first.url;
+
+    // Design §07: a 15px tinted superscript, not a solid brand block — the
+    // number is a pointer, so it should sit above the baseline without
+    // competing with the sentence around it.
+    // Design §07: 「角标可点…键盘可用 Tab 依次到达」. A plain GestureDetector
+    // is invisible to the focus system, so the citation could not be reached
+    // without a pointer. FocusableActionDetector adds it to the Tab order and
+    // gives Enter/Space the same action as a tap.
     return Semantics(
       button: url != null,
       label: url == null ? '引用 $number' : '打开引用 $number',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: url == null ? null : () => _openUrl(url),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-            decoration: BoxDecoration(
-              color: scheme.primary,
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Text(
-              number,
-              style: TextStyle(
-                fontSize: 11,
-                color: scheme.onPrimary,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+      child: FocusableActionDetector(
+        enabled: url != null,
+        mouseCursor: url == null
+            ? MouseCursor.defer
+            : SystemMouseCursors.click,
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              if (url != null) _openUrl(url);
+              return null;
+            },
           ),
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: url == null ? null : () => _openUrl(url),
+          child: Builder(
+            builder: (context) {
+              final focused = Focus.of(context).hasFocus;
+              return Padding(
+                // keeps the 44px target while the paint stays small
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 120),
+                  constraints: const BoxConstraints(minWidth: 15),
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  decoration: BoxDecoration(
+                    color: scheme.primaryContainer.withValues(alpha: 0.75),
+                    borderRadius: BorderRadius.circular(metrics.radiusCitation),
+                    border: Border.all(
+                      color: focused ? scheme.primary : Colors.transparent,
+                      width: 1,
+                    ),
+                  ),
+                  child: Text(
+                    number,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      height: 1.25,
+                      color: scheme.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Reveals its child on pointer hover, and always shows it on touch devices.
+///
+/// Design §07: "操作行默认透明，悬停整条消息或键盘聚焦时出现，触屏设备常显。"
+/// Keeping the row laid out (rather than removing it) means the message never
+/// jumps in height when the pointer moves in.
+class HoverRevealActions extends StatefulWidget {
+  const HoverRevealActions({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<HoverRevealActions> createState() => _HoverRevealActionsState();
+}
+
+class _HoverRevealActionsState extends State<HoverRevealActions> {
+  bool _hovered = false;
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    // Touch-first platforms keep the row visible: there is no hover there.
+    final touch = switch (Theme.of(context).platform) {
+      TargetPlatform.android || TargetPlatform.iOS => true,
+      _ => false,
+    };
+    final shown = touch || _hovered || _focused;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Focus(
+        onFocusChange: (v) => setState(() => _focused = v),
+        child: AnimatedOpacity(
+          opacity: shown ? 1 : 0,
+          duration: const Duration(milliseconds: 150),
+          child: widget.child,
         ),
       ),
     );

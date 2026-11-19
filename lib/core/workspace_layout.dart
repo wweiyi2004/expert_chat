@@ -11,10 +11,12 @@ abstract final class WorkspaceBreakpoints {
 }
 
 abstract final class WorkspacePaneDefaults {
-  static const double historyWidth = 300;
+  /// Design §08: the conversation sidebar is 208px, collapsible to 56px.
+  static const double historyWidth = 208;
+  static const double historyCollapsed = 56;
   static const double toolsWidth = 340;
-  static const double historyMin = 240;
-  static const double historyMax = 420;
+  static const double historyMin = 180;
+  static const double historyMax = 360;
   static const double toolsMin = 280;
   static const double toolsMax = 480;
 }

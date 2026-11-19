@@ -496,7 +496,11 @@ enum SpeechApiProtocol {
   mimoChatCompletions,
 
   /// Alibaba Model Studio HTTP TTS returning an audio URL or Base64 payload.
-  aliyunModelStudio;
+  aliyunModelStudio,
+
+  /// Official DeepSeek `POST /v1/tools/tts` and `/v1/tools/asr`.
+  /// Used automatically with the chat key; not a separate settings protocol.
+  deepseekTools;
 
   static SpeechApiProtocol fromWire(String? raw) {
     for (final value in values) {

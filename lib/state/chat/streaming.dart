@@ -47,6 +47,7 @@ mixin ChatStreaming on ChatTools {
     var requestToken = cancelToken;
     var finalizing = false;
     var finalTimedOut = false;
+    var separateNextContent = false;
     Timer? finalTimer;
 
     var cacheHitRate = 0.0;
@@ -130,6 +131,7 @@ mixin ChatStreaming on ChatTools {
           });
         }
         final toolDrafts = <int, ToolCallDraft>{};
+        final priorContent = output.content;
         final turnContent = StringBuffer();
         final turnReasoning = StringBuffer();
         String? finishReason;
@@ -173,6 +175,13 @@ mixin ChatStreaming on ChatTools {
               if (chunk.contentDelta!.trim().isNotEmpty) {
                 _execution.budget?.answerStarted();
                 finalTimer?.cancel();
+              }
+              if (separateNextContent) {
+                // Defer the separator until real post-tool prose arrives. A
+                // tool-only round therefore adds neither an empty paragraph
+                // nor trailing whitespace to the published answer.
+                if (output.content.isNotEmpty) presenter.addContent('\n\n');
+                separateNextContent = false;
               }
               turnContent.write(chunk.contentDelta!);
               presenter.addContent(chunk.contentDelta!);
@@ -271,18 +280,24 @@ mixin ChatStreaming on ChatTools {
           // Recover only after a normally completed round. If the provider
           // reports an output-limit stop, the reasoning may be a truncated
           // chain and must not be presented as a finished answer.
-          if (output.content.trim().isEmpty) {
+          if (turnContent.toString().trim().isEmpty) {
             if (finalizing) {
               throw StateError('整理请求未返回正文，已停止。请检查已有结果后手动重试。');
             }
             final reasoningOnly = turnReasoning.toString().trim();
-            output.replaceContent('');
+            final reason = finishReason?.trim().toLowerCase();
+            final String answer;
             if (toolCalls.isNotEmpty) {
-              // On the tool-withheld final round, reasoning that accompanies a
-              // rejected tool call is not a final answer.
-              output.replaceContent(_emptyReplyFallback);
-            } else if (reasoningOnly.isNotEmpty &&
-                !_isOutputLimitFinish(finishReason)) {
+              // A rejected call on a tool-withheld round is not an answer.
+              answer = _emptyReplyFallback;
+            } else if (_isOutputLimitFinish(reason)) {
+              answer = reasoningOnly.isEmpty
+                  ? _emptyReplyFallback
+                  : _reasoningLimitFallback;
+            } else if (reason != null && reason != 'stop') {
+              // Includes Responses content_filter and unknown incomplete reasons.
+              throw StateError('模型响应未完成（$reason），未返回最终答复。');
+            } else if (reasoningOnly.isNotEmpty) {
               final recovered = _splitReasoningOnlyReply(reasoningOnly);
               final allReasoning = output.reasoning;
               final priorLength = allReasoning.length - turnReasoning.length;
@@ -290,15 +305,15 @@ mixin ChatStreaming on ChatTools {
                   ? ''
                   : allReasoning.substring(0, priorLength);
               output.replaceReasoning(priorReasoning + recovered.reasoning);
-              output.replaceContent(recovered.content);
-            } else if (reasoningOnly.isNotEmpty) {
-              output.replaceContent(_reasoningLimitFallback);
+              answer = recovered.content;
             } else {
-              // The final round withholds the tool list, but a stubborn model
-              // may still emit tool calls (or nothing) without any text.
-              output.replaceContent(_emptyReplyFallback);
+              answer = _emptyReplyFallback;
             }
-
+            // Earlier tool-round prose remains visible, but cannot satisfy the
+            // final round's answer check. Replace only this round's whitespace.
+            output.replaceContent(
+              priorContent.isEmpty ? answer : '$priorContent\n\n$answer',
+            );
             presenter.flush(publishAll: true);
           }
           // A failed search / image gen earlier in this turn must not leave its
@@ -331,9 +346,10 @@ mixin ChatStreaming on ChatTools {
           ),
         );
 
-        // Clear transient "let me search" text from the visible answer. The
-        // final response will stream in after tool results are appended.
-        output.replaceContent('');
+        // Keep prose that was already published before the tool call. The next
+        // real content delta adds a paragraph boundary; a pure-tool round does
+        // not append an empty segment.
+        separateNextContent = output.content.isNotEmpty;
         presenter.flush(publishAll: true);
 
         final toolMessages = await _executeToolCalls(

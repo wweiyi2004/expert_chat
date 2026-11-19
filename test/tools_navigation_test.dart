@@ -104,8 +104,11 @@ void main() {
         find.byKey(const ValueKey('composer-text-field')),
         '保留这份草稿',
       );
+      // §08 底栏: the phone chat page no longer shows a bottom bar — the
+      // drawer is the navigation. Two nav systems on one screen was the thing
+      // being fixed, so this asserts the bar is gone rather than present.
       final nav = find.byType(NavigationBar);
-      expect(tester.widget<NavigationBar>(nav).destinations.length, 3);
+      expect(nav, findsNothing);
       tester.view.viewInsets = FakeViewPadding(bottom: 300);
       addTearDown(tester.view.resetViewInsets);
       await tester.pumpAndSettle();
@@ -120,9 +123,13 @@ void main() {
       expect(tester.takeException(), isNull);
       tester.view.resetViewInsets();
       await tester.pumpAndSettle();
-      expect(nav, findsOneWidget);
+      expect(nav, findsNothing);
 
-      await tester.tap(find.descendant(of: nav, matching: find.text('工具')));
+      // The drawer is now the only route to 工具, and it must be reachable
+      // from the app bar's menu button on a single-pane layout.
+      await tester.tap(find.byTooltip('会话列表'));
+      await settle();
+      await tester.tap(find.text('工具'));
       await settle();
       expect(
         tester
@@ -148,7 +155,6 @@ void main() {
       await tester.tap(find.text('进入学习中心'));
       await settle();
       expect(find.text('学习空间'), findsOneWidget);
-      expect(tester.widget<NavigationBar>(nav).selectedIndex, 1);
       await tester.tap(find.byTooltip('返回工具'));
       await settle();
       await tester.ensureVisible(find.widgetWithText(Card, '创作模式'));

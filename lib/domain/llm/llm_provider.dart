@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart' show CancelToken;
 
 import '../../data/models.dart';
@@ -272,6 +274,28 @@ class ChatChunk {
   final LlmUsage? usage;
 }
 
+/// A PDF, Word or PowerPoint kept only for the official Files API upload.
+class LlmLayoutDocument {
+  const LlmLayoutDocument({
+    required this.name,
+    required this.mimeType,
+    required this.bytes,
+  });
+
+  final String name;
+  final String mimeType;
+  final Uint8List bytes;
+
+  static bool needsLayoutRecognition(String name) {
+    final ext = name.toLowerCase();
+    return ext.endsWith('.pdf') ||
+        ext.endsWith('.doc') ||
+        ext.endsWith('.docx') ||
+        ext.endsWith('.ppt') ||
+        ext.endsWith('.pptx');
+  }
+}
+
 /// One request message sent to an OpenAI-compatible chat endpoint. This is
 /// separate from the persisted [ChatMessage] so tool-call protocol messages
 /// can stay transient and never clutter the visible conversation history.
@@ -284,6 +308,8 @@ class LlmRequestMessage {
     this.toolCalls = const [],
     this.imageDataUrls = const [],
     this.imageFileIds = const [],
+    this.documentFileIds = const [],
+    this.layoutDocuments = const [],
     this.responseOutputItems = const [],
     this.isToolImageObservation = false,
   });
@@ -309,7 +335,36 @@ class LlmRequestMessage {
   /// Prefer these over repeating large base64 payloads across turns.
   final List<String> imageFileIds;
 
+  /// Files API ids for PDF / Word / PowerPoint uploaded with layout recognition.
+  final List<String> documentFileIds;
+
+  /// Original office or PDF bytes waiting to be uploaded on an official
+  /// DeepSeek request. Cleared once [documentFileIds] is filled.
+  final List<LlmLayoutDocument> layoutDocuments;
+
   bool get hasImageParts => imageDataUrls.isNotEmpty || imageFileIds.isNotEmpty;
+
+  bool get hasRichParts => hasImageParts || documentFileIds.isNotEmpty;
+
+  LlmRequestMessage copyWith({
+    String? content,
+    List<String>? imageDataUrls,
+    List<String>? imageFileIds,
+    List<String>? documentFileIds,
+    List<LlmLayoutDocument>? layoutDocuments,
+  }) => LlmRequestMessage(
+    role: role,
+    content: content ?? this.content,
+    reasoningContent: reasoningContent,
+    toolCallId: toolCallId,
+    toolCalls: toolCalls,
+    imageDataUrls: imageDataUrls ?? this.imageDataUrls,
+    imageFileIds: imageFileIds ?? this.imageFileIds,
+    documentFileIds: documentFileIds ?? this.documentFileIds,
+    layoutDocuments: layoutDocuments ?? this.layoutDocuments,
+    responseOutputItems: responseOutputItems,
+    isToolImageObservation: isToolImageObservation,
+  );
 
   /// Raw Responses API output items from a prior assistant turn that used
   /// server-side tools (`web_search_call`, `function_call`, `reasoning`…).
@@ -325,10 +380,11 @@ class LlmRequestMessage {
   Map<String, dynamic> toOpenAiJson({bool includeReasoningContent = true}) {
     final json = <String, dynamic>{
       'role': role.wire,
-      'content': !hasImageParts
+      'content': !hasRichParts
           ? content
           : [
               if (content.isNotEmpty) {'type': 'text', 'text': content},
+              for (final id in documentFileIds) {'type': 'file', 'file_id': id},
               for (final id in imageFileIds) {'type': 'file', 'file_id': id},
               for (final url in imageDataUrls)
                 {

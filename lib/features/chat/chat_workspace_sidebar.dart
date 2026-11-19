@@ -6,14 +6,15 @@ import '../../data/conversation_repository.dart';
 import '../../data/models.dart';
 import '../../data/story_models.dart';
 import '../../state/chat_controller.dart';
+import '../../state/settings_controller.dart';
+import '../memory/memory_page.dart';
 import '../shell/shell_tab.dart';
-import '../library/resources_page.dart';
-import '../story/director_story_setup_page.dart';
-import '../story/ensemble_setup_page.dart';
+import 'chat_pane_commands.dart';
 import 'controllers/conversation_sidebar_controller.dart';
 import 'jump_to_message.dart';
+import 'widgets/chat_work_mode_switch.dart';
+import 'widgets/context_usage_chip.dart';
 import 'widgets/conversation_history_list.dart';
-import 'widgets/conversation_mode_filter.dart';
 
 @immutable
 class _HistoryListSlice {
@@ -189,11 +190,6 @@ class _ChatWorkspaceSidebarState extends ConsumerState<ChatWorkspaceSidebar> {
       }),
     );
     final state = ref.read(chatControllerProvider).value;
-    final selectedTab = ref.watch(shellTabProvider).navigationTab;
-    final workspaceTabs = ShellTab.navigation
-        .where((tab) => tab != ShellTab.settings)
-        .toList();
-    final showWorkspaceLinks = MediaQuery.sizeOf(context).height >= 600;
     final showSettingsFooter = MediaQuery.sizeOf(context).height >= 480;
     final all = state?.conversations ?? const <Conversation>[];
     final visible = [
@@ -212,166 +208,79 @@ class _ChatWorkspaceSidebarState extends ConsumerState<ChatWorkspaceSidebar> {
       openWorkspace(ShellTab.chat);
     }
 
-    // Header remains fixed while the recent conversation list scrolls.
+    // Header stays fixed while the conversation list scrolls.
+    // Design §09: the sidebar is a plain conversation list — no brand block,
+    // no workspace nav. A single 「新会话」 button tops it, groups follow.
     final header = Material(
-      color: scheme.surfaceContainerLow.withValues(alpha: 0.98),
+      color: scheme.surfaceContainer,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 14, 8, 10),
+            padding: const EdgeInsets.fromLTRB(10, 10, 8, 6),
             child: Row(
               children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: scheme.primary,
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                  child: Icon(
-                    Icons.auto_awesome_rounded,
-                    size: 19,
-                    color: scheme.onPrimary,
-                  ),
-                ),
-                const SizedBox(width: 10),
                 Expanded(
-                  child: Text(
-                    'Expert Chat',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.2,
-                    ),
+                  child: _NewChatButton(
+                    key: const ValueKey('sidebar-new-chat'),
+                    onPressed: newConversation,
                   ),
                 ),
                 if (widget.onCollapse != null)
                   IconButton(
                     tooltip: '收起侧边栏',
+                    visualDensity: VisualDensity.compact,
+                    iconSize: 18,
                     onPressed: widget.onCollapse,
-                    icon: const Icon(Icons.menu_open_rounded),
+                    icon: const Icon(Icons.last_page_rounded, size: 18),
                   ),
               ],
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    key: const ValueKey('sidebar-new-chat'),
-                    onPressed: newConversation,
-                    icon: const Icon(Icons.add_rounded, size: 20),
-                    label: const Text('新对话'),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(42),
-                      alignment: Alignment.centerLeft,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                TextButton(
-                  key: const ValueKey('sidebar-resources'),
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const ResourcesPage(),
-                    ),
-                  ),
-                  child: const Text('资料'),
-                ),
-                PopupMenuButton<String>(
-                  tooltip: '更多新建方式',
-                  icon: const Icon(Icons.expand_more_rounded),
-                  onSelected: (value) {
-                    if (value == 'story') {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const DirectorStorySetupPage(),
-                        ),
-                      );
-                    } else if (value == 'ensemble') {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const EnsembleSetupPage(),
-                        ),
-                      );
-                    }
-                  },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(
-                      value: 'story',
-                      child: ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(Icons.auto_stories_outlined),
-                        title: Text('导演故事'),
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'ensemble',
-                      child: ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(Icons.groups_outlined),
-                        title: Text('角色大乱斗'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+            padding: const EdgeInsets.fromLTRB(10, 0, 10, 4),
             child: TextField(
               key: const ValueKey('conversation-search-field'),
+              style: const TextStyle(fontSize: 12.5),
               decoration: InputDecoration(
                 isDense: true,
-                prefixIcon: const Icon(Icons.search, size: 19),
-                hintText: '搜索会话',
+                contentPadding: const EdgeInsets.symmetric(vertical: 7),
+                prefixIcon: const Icon(Icons.search, size: 16),
+                prefixIconConstraints: const BoxConstraints(
+                  minWidth: 32,
+                  minHeight: 32,
+                ),
+                hintText: '搜索会话与消息',
+                hintStyle: TextStyle(
+                  fontSize: 12.5,
+                  color: scheme.onSurfaceVariant.withValues(alpha: 0.85),
+                ),
                 filled: true,
-                fillColor: scheme.surfaceContainer,
+                // Design §09: the search field is an outline on the panel, not
+                // a filled grey block — the panel is already grey.
+                fillColor: scheme.surface,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide(color: scheme.outlineVariant),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide(color: scheme.outlineVariant),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide(color: scheme.primary),
+                ),
               ),
               onChanged: _history.setQuery,
             ),
-          ),
-          if (showWorkspaceLinks) ...[
-            const _SidebarSectionLabel('工作区'),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 2, 8, 10),
-              child: Column(
-                children: [
-                  for (final tab in workspaceTabs)
-                    _WorkspaceDestination(
-                      tab: tab,
-                      selected: selectedTab == tab,
-                      onTap: () => openWorkspace(tab),
-                    ),
-                ],
-              ),
-            ),
-          ],
-          const _SidebarSectionLabel('最近会话'),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-            child: ConversationModeFilter(
-              selected: _history.mode,
-              onSelected: _history.setMode,
-            ),
-          ),
-          Divider(
-            height: 1,
-            color: scheme.outlineVariant.withValues(alpha: 0.85),
           ),
         ],
       ),
     );
 
     return Material(
-      color: scheme.surfaceContainerLow.withValues(alpha: 0.92),
+      color: scheme.surfaceContainer,
       child: SafeArea(
         child: Column(
           children: [
@@ -410,12 +319,76 @@ class _ChatWorkspaceSidebarState extends ConsumerState<ChatWorkspaceSidebar> {
                 height: 1,
                 color: scheme.outlineVariant.withValues(alpha: 0.72),
               ),
+              // Design §09 draws the app bar as menu / title+subline / `+` and
+              // nothing else, so these controls live here instead. They act on
+              // the chat pane through `chatPaneCommandProvider` because on wide
+              // layouts this sidebar is a sibling of ChatPage, not a child.
+              if (state?.current != null) ...[
+                _SidebarActions(
+                  workMode: state!.current!.workMode,
+                  onWorkModeChanged: (enabled) => ref
+                      .read(chatControllerProvider.notifier)
+                      .setWorkMode(enabled),
+                  hasMessages: state.current!.activePath.isNotEmpty,
+                  isStreaming: state.isStreaming,
+                  onOutline: () {
+                    openShellTab(ref, ShellTab.chat);
+                    ref
+                        .read(chatPaneCommandProvider.notifier)
+                        .send(ChatPaneCommand.toggleOutline);
+                    _closeDrawerIfAny();
+                  },
+                  onExport: () {
+                    openShellTab(ref, ShellTab.chat);
+                    ref
+                        .read(chatPaneCommandProvider.notifier)
+                        .send(ChatPaneCommand.exportMarkdown);
+                    _closeDrawerIfAny();
+                  },
+                  onMemories: () {
+                    openShellTab(ref, ShellTab.chat);
+                    ref
+                        .read(chatPaneCommandProvider.notifier)
+                        .send(ChatPaneCommand.extractMemories);
+                    _closeDrawerIfAny();
+                  },
+                ),
+                Divider(
+                  height: 1,
+                  color: scheme.outlineVariant.withValues(alpha: 0.72),
+                ),
+              ],
+              // Design §09 会话抽屉: the drawer is the navigation on phones, so
+              // the destinations live here rather than only in the bottom bar.
               Padding(
-                padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
-                child: _WorkspaceDestination(
-                  tab: ShellTab.settings,
-                  selected: selectedTab == ShellTab.settings,
-                  onTap: () => openWorkspace(ShellTab.settings),
+                padding: const EdgeInsets.fromLTRB(6, 4, 6, 6),
+                child: Column(
+                  children: [
+                    _SidebarFooterLink(
+                      icon: Icons.extension_outlined,
+                      label: '工具',
+                      onTap: () => openWorkspace(ShellTab.tools),
+                    ),
+                    _SidebarFooterLink(
+                      icon: Icons.memory_rounded,
+                      label: '记忆',
+                      // Was wired to settings, which made the entry a second
+                      // shortcut to the same page. Memory has its own screen.
+                      onTap: () {
+                        _closeDrawerIfAny();
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const MemoryPage(),
+                          ),
+                        );
+                      },
+                    ),
+                    _SidebarFooterLink(
+                      icon: Icons.settings_outlined,
+                      label: '设置',
+                      onTap: () => openWorkspace(ShellTab.settings),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -426,68 +399,168 @@ class _ChatWorkspaceSidebarState extends ConsumerState<ChatWorkspaceSidebar> {
   }
 }
 
-class _SidebarSectionLabel extends StatelessWidget {
-  const _SidebarSectionLabel(this.label);
+/// The 「新会话」 button. Design §09 draws it as a white card with a 1px rule on
+/// the grey panel — not a filled brand button, which would put the loudest
+/// colour in the app in a corner the user does not look at.
+class _NewChatButton extends StatelessWidget {
+  const _NewChatButton({super.key, required this.onPressed});
 
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 2, 16, 2),
-    child: Text(
-      label,
-      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.4,
-      ),
-    ),
-  );
-}
-
-class _WorkspaceDestination extends StatelessWidget {
-  const _WorkspaceDestination({
-    required this.tab,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final ShellTab tab;
-  final bool selected;
-  final VoidCallback onTap;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 1),
-      child: ListTile(
-        dense: true,
-        minTileHeight: 40,
-        selected: selected,
-        leading: Icon(
-          selected ? tab.selectedIcon : tab.icon,
-          size: 20,
-          color: selected ? scheme.primary : scheme.onSurfaceVariant,
-        ),
-        title: Text(
-          tab.label,
-          style: TextStyle(
-            fontSize: 13.5,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+    return Material(
+      color: scheme.surface,
+      borderRadius: BorderRadius.circular(9),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(9),
+        onTap: onPressed,
+        child: Ink(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(9),
+            border: Border.all(color: scheme.outlineVariant),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            child: Row(
+              children: [
+                Icon(Icons.add_rounded, size: 15, color: scheme.onSurface),
+                const SizedBox(width: 7),
+                Text(
+                  '新会话',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                    color: scheme.onSurface,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        trailing: selected
-            ? Container(
-                width: 5,
-                height: 5,
-                decoration: BoxDecoration(
-                  color: scheme.primary,
-                  shape: BoxShape.circle,
-                ),
-              )
-            : null,
-        onTap: onTap,
+      ),
+    );
+  }
+}
+
+/// Actions that used to sit in the app bar, now parked in the sidebar footer.
+///
+/// Design §09 keeps the bar to menu / title+subline / `+`; the prototype's
+/// screens never show a mode switch or a token counter up there, and cramming
+/// them in pushed the centred title off-centre. The sidebar is where a
+/// session-level control belongs — it reads as "about this conversation".
+class _SidebarActions extends ConsumerWidget {
+  const _SidebarActions({
+    required this.workMode,
+    required this.onWorkModeChanged,
+    required this.hasMessages,
+    required this.isStreaming,
+    required this.onOutline,
+    required this.onExport,
+    required this.onMemories,
+  });
+
+  final bool workMode;
+  final ValueChanged<bool> onWorkModeChanged;
+  final bool hasMessages;
+  final bool isStreaming;
+  final VoidCallback onOutline;
+  final VoidCallback onExport;
+  final VoidCallback onMemories;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(settingsControllerProvider).value;
+    final currentId = ref.watch(
+      chatControllerProvider.select((async) => async.value?.currentId),
+    );
+    final report = ref.watch(
+      chatControllerProvider.select(
+        (async) => currentId == null
+            ? null
+            : async.value?.contextReports[currentId],
+      ),
+    );
+    final budget = settings?.context.inputBudgetTokens ?? 0;
+    final memoryEnabled = settings?.memoryEnabled == true;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
+          child: ChatWorkModeSwitch(
+            workMode: workMode,
+            onChanged: onWorkModeChanged,
+          ),
+        ),
+        if (settings?.context.enabled == true)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: ContextUsageChip(
+                compact: false,
+                report: report,
+                inputBudget: budget,
+              ),
+            ),
+          ),
+        if (hasMessages) ...[
+          _SidebarFooterLink(
+            icon: Icons.list_alt_outlined,
+            label: '大纲',
+            onTap: onOutline,
+          ),
+          _SidebarFooterLink(
+            icon: Icons.ios_share_outlined,
+            label: '导出 Markdown',
+            onTap: onExport,
+          ),
+          _SidebarFooterLink(
+            icon: Icons.auto_awesome_outlined,
+            label: '整理候选记忆',
+            enabled: memoryEnabled && !isStreaming,
+            onTap: onMemories,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _SidebarFooterLink extends StatelessWidget {
+  const _SidebarFooterLink({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.enabled = true,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final color = enabled
+        ? scheme.onSurfaceVariant
+        : scheme.onSurfaceVariant.withValues(alpha: 0.38);
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: enabled ? onTap : null,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+        child: Row(
+          children: [
+            Icon(icon, size: 17, color: color),
+            const SizedBox(width: 9),
+            Text(label, style: TextStyle(fontSize: 12.5, color: color)),
+          ],
+        ),
       ),
     );
   }

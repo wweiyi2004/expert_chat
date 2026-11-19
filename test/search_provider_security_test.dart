@@ -7,6 +7,8 @@ void main() {
       const unsafeUrls = [
         'file:///etc/passwd',
         'ftp://example.com/file',
+        'https://user@example.com/',
+        'https://user:password@example.com/',
         'http://localhost/admin',
         'http://service.local/admin',
         'http://service.internal/admin',

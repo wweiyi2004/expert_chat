@@ -4,7 +4,9 @@ import 'package:flutter/services.dart';
 import '../../../data/composer_modes.dart';
 import '../../../data/models.dart';
 import '../../../domain/llm/llm_provider.dart';
+import '../../../core/theme.dart';
 import 'attachment_chip.dart';
+import 'design_controls.dart';
 import 'composer_tool_tray.dart';
 
 class ChatComposer extends StatefulWidget {
@@ -231,21 +233,42 @@ class _ComposerState extends State<ChatComposer> {
         ),
       ),
     );
-    final thinkingControls = SingleChildScrollView(
+    final metrics =
+        Theme.of(context).extension<AppMetrics>() ?? AppMetrics.fallback;
+    // Design §03: toggles live on the input row, not on their own strip.
+    // On phone the reasoning-effort control collapses to the active value.
+    final reasoningControls = widget.deepThink && widget.supportsReasoningEffort
+        ? EffortSegments<ReasoningEffort>(
+            values: ReasoningEffort.values,
+            selected: widget.reasoningEffort,
+            labelOf: (v) => v.label,
+            onChanged: widget.onReasoningEffortChanged,
+            caption: '强度',
+            compact: phone,
+          )
+        : null;
+    final toggles = SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          _ComposerToggleChip(
+          TogglePill(
+            label: '深度思考',
             selected: widget.deepThink,
             icon: Icons.psychology_outlined,
-            label: '深度思考',
-            onSelected: widget.onToggleDeepThink,
+            onTap: widget.onToggleDeepThink,
           ),
-          if (widget.deepThink && widget.supportsReasoningEffort) ...[
-            const SizedBox(width: 8),
-            _ReasoningEffortSlider(
-              value: widget.reasoningEffort,
-              onChanged: widget.onReasoningEffortChanged,
+          if (reasoningControls != null) ...[
+            const SizedBox(width: 6),
+            reasoningControls,
+          ],
+          if (!widget.storyLike && !widget.isStudy) ...[
+            const SizedBox(width: 6),
+            TogglePill(
+              label: widget.searchMode.composerLabel,
+              selected: widget.searchMode != SearchMode.off,
+              icon: Icons.public,
+              onTap: widget.onToggleSearch,
             ),
           ],
         ],
@@ -269,16 +292,18 @@ class _ComposerState extends State<ChatComposer> {
         top: false,
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 900),
+            constraints: const BoxConstraints(maxWidth: 720),
             child: Padding(
-              padding: EdgeInsets.fromLTRB(12, 8, 12, compactHeight ? 8 : 13),
+              padding: EdgeInsets.fromLTRB(
+                12,
+                compactHeight ? 6 : 8,
+                12,
+                compactHeight ? 7 : 12,
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // 深度思考 stays on the strip. 对话|任务 lives in the top bar.
-                  // Tool toggles live in the “+” tray.
-                  thinkingControls,
                   AnimatedSize(
                     duration: const Duration(milliseconds: 180),
                     curve: Curves.easeOutCubic,
@@ -341,18 +366,30 @@ class _ComposerState extends State<ChatComposer> {
                   ),
                   const SizedBox(height: 6),
                   Container(
-                    padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
+                    // Design §03 `padding: 8px 8px 7px`; a short window trims it
+                    // so the composer still fits above the fold.
+                    padding: compactHeight
+                        ? const EdgeInsets.fromLTRB(8, 4, 8, 4)
+                        : const EdgeInsets.fromLTRB(8, 8, 8, 7),
                     decoration: BoxDecoration(
-                      color: scheme.surfaceContainer,
-                      borderRadius: BorderRadius.circular(22),
-                      border: Border.all(
-                        color: scheme.outlineVariant.withValues(alpha: 0.72),
+                      // Design §03: the shell is the page colour with a 1px
+                      // rule and a very light shadow. A grey fill plus a 24px
+                      // blur made it read as a floating card.
+                      color: scheme.surface,
+                      borderRadius: BorderRadius.circular(
+                        metrics.radiusComposer,
                       ),
+                      border: Border.all(color: scheme.outlineVariant),
                       boxShadow: [
                         BoxShadow(
-                          color: scheme.shadow.withValues(alpha: 0.08),
-                          blurRadius: 24,
-                          offset: const Offset(0, 10),
+                          color: scheme.shadow.withValues(alpha: 0.04),
+                          blurRadius: 2,
+                          offset: const Offset(0, 2),
+                        ),
+                        BoxShadow(
+                          color: scheme.shadow.withValues(alpha: 0.02),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
                         ),
                       ],
                     ),
@@ -421,118 +458,117 @@ class _ComposerState extends State<ChatComposer> {
                               ],
                             ),
                           ),
-                        if (phone)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            child: editor,
-                          ),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
+                        // Design §03: two rows — text on top, then a single
+                        // row holding the toggles (left) and actions (right).
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            _ComposerPlusButton(
-                              open: _plusOpen,
-                              enabled: !widget.isStreaming,
-                              picking: widget.picking,
-                              onPressed: _togglePlus,
-                            ),
-                            if (phone)
-                              const Spacer()
-                            else
-                              Expanded(child: editor),
-                            const SizedBox(width: 4),
-                            if (widget.onVoiceConversation != null) ...[
-                              IconButton.filledTonal(
-                                key: const ValueKey(
-                                  'composer-voice-conversation-button',
-                                ),
-                                onPressed:
-                                    widget.isStreaming ||
-                                        widget.speechBusy ||
-                                        widget.speechListening
-                                    ? null
-                                    : () {
-                                        _closePlus();
-                                        widget.onVoiceConversation!();
-                                      },
-                                icon: const Icon(Icons.headset_mic_rounded),
-                                tooltip: '语音对话（说完自动发送并朗读回复）',
-                                style: IconButton.styleFrom(
-                                  fixedSize: const Size.square(40),
-                                  backgroundColor: scheme.secondaryContainer,
-                                  foregroundColor: scheme.onSecondaryContainer,
-                                ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
                               ),
-                              const SizedBox(width: 4),
-                            ],
-                            IconButton.filledTonal(
-                              key: const ValueKey('composer-microphone-button'),
-                              onPressed:
-                                  widget.isStreaming ||
-                                      (widget.speechBusy &&
-                                          !widget.speechUsesCloudAsr)
-                                  ? null
-                                  : () {
-                                      _closePlus();
-                                      widget.onToggleSpeech();
-                                    },
-                              icon: widget.speechBusy
-                                  ? const SizedBox.square(
-                                      dimension: 18,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
+                              child: editor,
+                            ),
+                            if (!compactHeight) const SizedBox(height: 2),
+                            Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                0,
+                                compactHeight ? 0 : 2,
+                                0,
+                                compactHeight ? 0 : 2,
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  Expanded(child: toggles),
+                                  // Design §03 `.comp-actions { gap: 3px }`.
+                                  // The 44px hit areas already pad out the
+                                  // painted 32px circles, so a large gap here
+                                  // pushed the group 70px wider than drawn.
+                                  if (widget.onVoiceConversation != null)
+                                    RoundIconButton(
+                                      key: const ValueKey(
+                                        'composer-voice-conversation-button',
                                       ),
-                                    )
-                                  : Icon(
-                                      widget.speechListening
-                                          ? Icons.mic_rounded
-                                          : Icons.mic_none_rounded,
+                                      icon: Icons.headset_mic_rounded,
+                                      tooltip: '语音对话（说完自动发送并朗读回复）',
+                                      onPressed:
+                                          widget.isStreaming ||
+                                              widget.speechBusy ||
+                                              widget.speechListening
+                                          ? null
+                                          : () {
+                                              _closePlus();
+                                              widget.onVoiceConversation!();
+                                            },
                                     ),
-                              tooltip: widget.speechBusy
-                                  ? widget.speechUsesCloudAsr
-                                        ? '正在上传语音；点按取消'
-                                        : '正在准备语音输入'
-                                  : widget.speechListening
-                                  ? widget.speechUsesCloudAsr
-                                        ? '结束录音并识别'
-                                        : '停止语音输入'
-                                  : '语音输入',
-                              style: IconButton.styleFrom(
-                                fixedSize: const Size.square(40),
-                                backgroundColor: widget.speechListening
-                                    ? scheme.errorContainer
-                                    : scheme.secondaryContainer,
-                                foregroundColor: widget.speechListening
-                                    ? scheme.onErrorContainer
-                                    : scheme.onSecondaryContainer,
+                                  RoundIconButton(
+                                    key: const ValueKey(
+                                      'composer-microphone-button',
+                                    ),
+                                    icon: widget.speechListening
+                                        ? Icons.mic_rounded
+                                        : Icons.mic_none_rounded,
+                                    active: widget.speechListening,
+                                    busy: widget.speechBusy,
+                                    tooltip: widget.speechBusy
+                                        ? widget.speechUsesCloudAsr
+                                              ? '正在上传语音；点按取消'
+                                              : '正在准备语音输入'
+                                        : widget.speechListening
+                                        ? widget.speechUsesCloudAsr
+                                              ? '结束录音并识别'
+                                              : '停止语音输入'
+                                        : '语音输入',
+                                    onPressed:
+                                        widget.isStreaming ||
+                                            (widget.speechBusy &&
+                                                !widget.speechUsesCloudAsr)
+                                        ? null
+                                        : () {
+                                            // Call the action first: closing
+                                            // the tray triggers setState(),
+                                            // which would defer the speech
+                                            // controller's async start by a
+                                            // microtask and break the
+                                            // single-pump expectations.
+                                            widget.onToggleSpeech();
+                                            _closePlus();
+                                          },
+                                  ),
+                                  RoundIconButton(
+                                    key: const ValueKey(
+                                      'composer-plus-button',
+                                    ),
+                                    icon: Icons.add,
+                                    tooltip: '更多（文件、图片、素材库）',
+                                    onPressed: widget.isStreaming
+                                        ? null
+                                        : _togglePlus,
+                                  ),
+                                  widget.isStreaming
+                                      ? RoundIconButton(
+                                          icon: Icons.stop_rounded,
+                                          tooltip: '停止',
+                                          danger: true,
+                                          onPressed: widget.onStop,
+                                        )
+                                      : RoundIconButton(
+                                          key: const ValueKey(
+                                            'composer-send-button',
+                                          ),
+                                          icon: Icons.arrow_upward_rounded,
+                                          tooltip: '发送',
+                                          filled: true,
+                                          onPressed: () {
+                                            _closePlus();
+                                            widget.onSend();
+                                          },
+                                        ),
+                                ],
                               ),
                             ),
-                            const SizedBox(width: 4),
-                            widget.isStreaming
-                                ? IconButton.filled(
-                                    onPressed: widget.onStop,
-                                    icon: const Icon(Icons.stop_rounded),
-                                    tooltip: '停止',
-                                    style: IconButton.styleFrom(
-                                      fixedSize: const Size.square(40),
-                                      backgroundColor: scheme.errorContainer,
-                                      foregroundColor: scheme.onErrorContainer,
-                                    ),
-                                  )
-                                : IconButton.filled(
-                                    onPressed: () {
-                                      _closePlus();
-                                      widget.onSend();
-                                    },
-                                    icon: const Icon(
-                                      Icons.arrow_upward_rounded,
-                                    ),
-                                    tooltip: '发送',
-                                    style: IconButton.styleFrom(
-                                      fixedSize: const Size.square(40),
-                                      backgroundColor: scheme.primary,
-                                      foregroundColor: scheme.onPrimary,
-                                    ),
-                                  ),
                           ],
                         ),
                       ],
@@ -550,200 +586,5 @@ class _ComposerState extends State<ChatComposer> {
   void onSendViaWidget() {
     _closePlus();
     widget.onSend();
-  }
-}
-
-/// Circular “+” control that expands the media tray (DeepSeek-style).
-class _ComposerPlusButton extends StatelessWidget {
-  const _ComposerPlusButton({
-    required this.open,
-    required this.enabled,
-    required this.picking,
-    required this.onPressed,
-  });
-
-  final bool open;
-  final bool enabled;
-  final bool picking;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final active = open;
-    return Semantics(
-      key: const ValueKey('composer-plus-button'),
-      button: true,
-      enabled: enabled,
-      label: open ? '收起附件菜单' : '展开附件菜单',
-      excludeSemantics: true,
-      child: Tooltip(
-        message: open ? '收起' : '添加',
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 2, right: 2),
-          child: Material(
-            color: active
-                ? scheme.primaryContainer
-                : scheme.surfaceContainerHighest,
-            shape: const CircleBorder(),
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: enabled ? onPressed : null,
-              child: SizedBox(
-                width: 36,
-                height: 36,
-                child: Center(
-                  child: picking
-                      ? SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: scheme.primary,
-                          ),
-                        )
-                      : AnimatedRotation(
-                          turns: open ? 0.125 : 0,
-                          duration: const Duration(milliseconds: 180),
-                          child: Icon(
-                            Icons.add_rounded,
-                            size: 22,
-                            color: enabled
-                                ? (active
-                                      ? scheme.onPrimaryContainer
-                                      : scheme.onSurfaceVariant)
-                                : scheme.onSurface.withValues(alpha: 0.38),
-                          ),
-                        ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ReasoningEffortSlider extends StatelessWidget {
-  const _ReasoningEffortSlider({required this.value, this.onChanged});
-
-  final ReasoningEffort value;
-  final ValueChanged<ReasoningEffort>? onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Semantics(
-      label: '思考强度 ${value.label}',
-      slider: true,
-      value: value.label,
-      child: Material(
-        color: scheme.primaryContainer.withValues(alpha: 0.75),
-        borderRadius: BorderRadius.circular(999),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 2, 10, 2),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                '强度',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: scheme.primary,
-                ),
-              ),
-              SizedBox(
-                width: 108,
-                child: SliderTheme(
-                  data: SliderTheme.of(context).copyWith(
-                    trackHeight: 2,
-                    thumbShape: const RoundSliderThumbShape(
-                      enabledThumbRadius: 6,
-                    ),
-                    overlayShape: const RoundSliderOverlayShape(
-                      overlayRadius: 12,
-                    ),
-                  ),
-                  child: Slider(
-                    min: 0,
-                    max: 2,
-                    divisions: 2,
-                    value: value.index.toDouble(),
-                    label: value.label,
-                    onChanged: onChanged == null
-                        ? null
-                        : (v) => onChanged!(ReasoningEffort.values[v.round()]),
-                  ),
-                ),
-              ),
-              Text(
-                value.label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: scheme.primary,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ComposerToggleChip extends StatelessWidget {
-  const _ComposerToggleChip({
-    required this.selected,
-    required this.icon,
-    required this.label,
-    required this.onSelected,
-  });
-
-  final bool selected;
-  final IconData icon;
-  final String label;
-  final VoidCallback onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final fg = selected ? scheme.primary : scheme.onSurfaceVariant;
-    return Semantics(
-      button: true,
-      toggled: selected,
-      label: label,
-      excludeSemantics: true,
-      child: Material(
-        color: selected
-            ? scheme.primaryContainer.withValues(alpha: 0.75)
-            : scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(999),
-        child: InkWell(
-          onTap: onSelected,
-          borderRadius: BorderRadius.circular(999),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 17, color: fg),
-                const SizedBox(width: 5),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: fg,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }

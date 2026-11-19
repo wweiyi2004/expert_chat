@@ -59,6 +59,7 @@ class _FakeSshClient implements ResearchSshClient {
   var cols = 80;
   var rows = 24;
   String execResult = '';
+  String clientListResult = '';
   Object? execError;
   Completer<String>? execCompleter;
   Completer<void>? connectCompleter;
@@ -79,6 +80,8 @@ class _FakeSshClient implements ResearchSshClient {
   bool get isConnected => connected;
   @override
   String? get lastHostKeyFingerprint => 'SHA256:fake';
+
+  String? get interactiveTty => connected ? '/dev/pts/7' : null;
 
   @override
   Future<void> connect({
@@ -135,6 +138,7 @@ class _FakeSshClient implements ResearchSshClient {
     if (error != null) throw error;
     final pending = execCompleter;
     if (pending != null) return pending.future;
+    if (command == TmuxService.listClientsCommand) return clientListResult;
     return execResult;
   }
 
@@ -168,7 +172,8 @@ class _FakeDartSshClient implements SSHClient {
   Future<void> get authenticated => authCompleter.future;
 
   @override
-  Future<SSHSession> shell({
+  Future<SSHSession> execute(
+    String command, {
     SSHPtyConfig? pty,
     SSHX11Config? x11,
     Map<String, String>? environment,
@@ -185,7 +190,21 @@ class _FakeDartSshClient implements SSHClient {
 }
 
 class _FakeDartSshSession implements SSHSession {
-  final _out = StreamController<Uint8List>.broadcast();
+  _FakeDartSshSession({List<List<int>>? startupPackets}) {
+    _out = StreamController<Uint8List>.broadcast(
+      onListen: () {
+        scheduleMicrotask(() {
+          for (final packet
+              in startupPackets ??
+                  [utf8.encode('\x1eexpert-chat-tty:/dev/pts/7\x1f')]) {
+            _out.add(Uint8List.fromList(packet));
+          }
+        });
+      },
+    );
+  }
+
+  late final StreamController<Uint8List> _out;
   final _err = StreamController<Uint8List>.broadcast();
   final doneCompleter = Completer<void>();
 
@@ -584,12 +603,12 @@ void main() {
       // Writing `C-b d` into the PTY is only meaningful inside tmux; outside it
       // the bytes land in the user's command line.
       expect(fake.writes, isEmpty);
-      expect(fake.execCommands.single, "tmux detach-client -s 'train'");
+      expect(fake.execCommands.single, "tmux detach-client -t '/dev/pts/7'");
       // The session itself must survive — jobs keep running.
       expect(fake.execCommands.single, isNot(contains('kill')));
     });
 
-    test('detach quotes hostile session names', () {
+    test('detach quotes the target TTY', () {
       expect(tmux.detachClientCommand("a'b"), contains("'\"'\"'"));
     });
 
@@ -603,20 +622,29 @@ void main() {
     });
 
     test('switch-client when already in tmux; attach when not', () async {
-      final fake = _FakeSshClient()..connected = true;
-      final sw = Stopwatch()..start();
+      final fake = _FakeSshClient()
+        ..connected = true
+        ..clientListResult = '/dev/pts/7\ttrain\n/dev/pts/8\ttrain\n';
       await tmux.switchOrAttachInShell(fake, 'other', currentlyInTmux: true);
-      sw.stop();
-      // Prefix-free `tmux switch-client`: no C-b byte, no settle window for
-      // user keystrokes to fall into a tmux command prompt mid-switch.
-      expect(fake.writes.single, "tmux switch-client -t 'other'\n");
-      expect(fake.writes.any((w) => w.contains('\x02')), isFalse);
-      expect(sw.elapsedMilliseconds, lessThan(100));
+      expect(fake.writes, isEmpty);
+      expect(
+        fake.execCommands.last,
+        "tmux switch-client -c '/dev/pts/7' -t 'other'",
+      );
 
-      fake.writes.clear();
+      fake.clientListResult = '/dev/pts/8\ttrain\n';
       await tmux.switchOrAttachInShell(fake, 'fresh', currentlyInTmux: false);
       expect(fake.writes.single, contains('attach-session'));
       expect(fake.writes.single, contains('fresh'));
+    });
+
+    test('current session is identified by TTY, not other clients', () async {
+      final fake = _FakeSshClient()
+        ..connected = true
+        ..clientListResult = '/dev/pts/8\ttrain\n/dev/pts/7\tother\n';
+      expect(await tmux.currentSession(fake), 'other');
+      fake.clientListResult = '/dev/pts/8\ttrain\n';
+      expect(await tmux.currentSession(fake), isNull);
     });
 
     test('distinguishes missing tmux from an empty server', () async {
@@ -1558,7 +1586,7 @@ void main() {
       fake.writes.clear();
       fake.execCommands.clear();
       await ctrl.detachTmuxSession();
-      expect(fake.execCommands.single, contains('detach-client -s'));
+      expect(fake.execCommands.single, "tmux detach-client -t '/dev/pts/7'");
       expect(container.read(researchTerminalProvider).currentTmuxName, isNull);
     });
 

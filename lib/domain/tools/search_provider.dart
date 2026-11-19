@@ -19,12 +19,17 @@ class SearchResult {
     required this.url,
     this.snippet = '',
     this.content = '',
+    this.statusCode,
   });
 
   final String title;
   final String url;
   final String snippet;
   final String content;
+
+  /// HTTP status reported by the page fetch. An unknown status must not be
+  /// inferred from page prose such as "Page Not Found".
+  final int? statusCode;
 
   /// Best available text for injection into the prompt.
   String get bestText => content.trim().isNotEmpty ? content : snippet;
@@ -138,13 +143,19 @@ class HttpSearchProvider implements SearchProvider {
         content: '',
       );
     }
-    final content = await _fetchReadableText(trimmed, cancelToken);
+    int? statusCode;
+    final content = await _fetchReadableText(
+      trimmed,
+      cancelToken,
+      onStatus: (status) => statusCode = status,
+    );
     final title = _guessTitle(content, trimmed);
     return SearchResult(
       title: title,
       url: trimmed,
       snippet: content.characters.take(200).toString(),
       content: content,
+      statusCode: statusCode,
     );
   }
 
@@ -379,24 +390,40 @@ class HttpSearchProvider implements SearchProvider {
     String url,
     CancelToken? cancelToken, {
     int redirectsRemaining = 3,
+    void Function(int)? onStatus,
   }) async {
     try {
       final target = await _validateFetchTarget(url, cancelToken);
       if (target == null) return '';
       _pageClient.pinHost(target.host, target.addresses);
+      // Dio subscribes to the adapter's response stream before exposing its
+      // wrapped stream. A per-request token lets us cancel that underlying
+      // subscription without cancelling the user's shared token.
+      final responseCancelToken = CancelToken();
+      if (cancelToken != null) {
+        unawaited(
+          cancelToken.whenCancel.then(
+            (error) => responseCancelToken.cancel(error.error),
+          ),
+        );
+      }
       final r = await _pageClient.dio.get<ResponseBody>(
         target.uri.toString(),
         options: Options(
           responseType: ResponseType.stream,
           headers: _browserHeaders,
-          validateStatus: (status) => status != null && status < 500,
+          // Read every HTTP status here so the old response stream can be
+          // cancelled before a redirect or an explicit direct-fetch error.
+          validateStatus: (status) => status != null,
           followRedirects: false,
           maxRedirects: 0,
         ),
-        cancelToken: cancelToken,
+        cancelToken: responseCancelToken,
       );
       final status = r.statusCode ?? 0;
+      onStatus?.call(status);
       if (status >= 300 && status < 400) {
+        await _discardResponseBody(r.data, responseCancelToken);
         if (redirectsRemaining <= 0) return '';
         final location = r.headers.value('location');
         final nextUrl = location == null
@@ -407,9 +434,16 @@ class HttpSearchProvider implements SearchProvider {
           nextUrl,
           cancelToken,
           redirectsRemaining: redirectsRemaining - 1,
+          onStatus: onStatus,
         );
       }
-      if (status >= 400) return '';
+      if (status >= 400) {
+        await _discardResponseBody(r.data, responseCancelToken);
+        if (onStatus != null) {
+          throw SearchUnavailableException('网页读取失败：HTTP $status（$url）');
+        }
+        return '';
+      }
       final contentLength = int.tryParse(
         r.headers.value(Headers.contentLengthHeader) ?? '',
       );
@@ -479,10 +513,40 @@ class HttpSearchProvider implements SearchProvider {
       return _clip(best, _pageExtractChars);
     } on DioException catch (e) {
       if (CancelToken.isCancel(e)) rethrow;
+      if (onStatus != null) {
+        throw SearchUnavailableException(
+          '网页读取失败：${e.response?.statusCode == null ? e.type.name : 'HTTP ${e.response!.statusCode}'}（$url）',
+        );
+      }
+      return '';
+    } on SearchUnavailableException {
+      rethrow;
+    } on Exception catch (error) {
+      if (onStatus != null) {
+        throw SearchUnavailableException('网页读取失败：${error.runtimeType}（$url）');
+      }
       return '';
     } catch (_) {
       return '';
     }
+  }
+
+  static Future<void> _discardResponseBody(
+    ResponseBody? body,
+    CancelToken responseCancelToken,
+  ) async {
+    if (body == null) return;
+    // Swallow the internal cancellation error on the wrapped stream. The
+    // token's listener in Dio cancels the adapter stream subscription itself.
+    final subscription = body.stream.listen(
+      null,
+      onError: (Object error, StackTrace stackTrace) {},
+    );
+    responseCancelToken.cancel('Discarded page response');
+    // Registered after Dio's listener, so awaiting this future also gives that
+    // listener a chance to cancel the underlying subscription before redirect.
+    await responseCancelToken.whenCancel;
+    await subscription.cancel();
   }
 
   Future<_ValidatedFetchTarget?> _validateFetchTarget(
@@ -746,6 +810,7 @@ class HttpSearchProvider implements SearchProvider {
 
     final host = uri.host.toLowerCase();
     if (uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
         (uri.scheme != 'http' && uri.scheme != 'https') ||
         host.endsWith('.') ||
         host == 'localhost' ||

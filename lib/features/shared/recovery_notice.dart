@@ -62,10 +62,17 @@ class _RecoveryNoticeState extends State<RecoveryNotice> {
       liveRegion: true,
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        // Design §07 错误: same width as the body, a 2px warning rule down the
+        // left edge, no filled card. A red block with 16px radius read as a
+        // separate object and shouted louder than the answer above it.
         decoration: BoxDecoration(
-          color: scheme.errorContainer,
-          borderRadius: BorderRadius.circular(16),
+          border: Border(
+            left: BorderSide(
+              color: scheme.error.withValues(alpha: 0.75),
+              width: 2,
+            ),
+          ),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -74,48 +81,67 @@ class _RecoveryNoticeState extends State<RecoveryNotice> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
-                  Icons.error_outline,
-                  size: 20,
-                  color: scheme.onErrorContainer,
-                ),
-                const SizedBox(width: 8),
+                Icon(Icons.error_outline, size: 16, color: scheme.error),
+                const SizedBox(width: 7),
                 Expanded(
                   child: Text(
                     widget.title ?? failure.title,
                     style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: scheme.onErrorContainer,
+                      color: scheme.onSurface,
+                      fontSize: 13,
                     ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 4),
             Text(
               failure.message,
-              style: TextStyle(color: scheme.onErrorContainer),
+              style: TextStyle(
+                color: scheme.onSurfaceVariant,
+                fontSize: 13,
+                height: 1.6,
+              ),
             ),
             if (widget.guidance != null) ...[
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
               Text(
                 widget.guidance!,
-                style: TextStyle(color: scheme.onErrorContainer),
+                style: TextStyle(
+                  color: scheme.onSurfaceVariant,
+                  fontSize: 13,
+                  height: 1.6,
+                ),
               ),
             ],
+            const SizedBox(height: 2),
             Wrap(
-              spacing: 8,
-              runSpacing: 4,
+              spacing: 4,
+              runSpacing: 2,
               children: [
                 if (widget.onRetry != null)
                   TextButton.icon(
                     onPressed: _busy ? null : _retry,
-                    icon: const Icon(Icons.refresh, size: 18),
-                    label: Text(_busy ? '正在重试…' : widget.retryLabel),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(0, 32),
+                    ),
+                    icon: const Icon(Icons.refresh, size: 15),
+                    label: Text(
+                      _busy ? '正在重试…' : widget.retryLabel,
+                      style: const TextStyle(fontSize: 12.5),
+                    ),
                   ),
                 if (widget.onConfigure != null)
                   TextButton(
                     onPressed: _busy ? null : widget.onConfigure,
-                    child: const Text('检查设置'),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(0, 32),
+                    ),
+                    child: const Text('检查设置', style: TextStyle(fontSize: 12.5)),
                   ),
               ],
             ),
@@ -124,7 +150,14 @@ class _RecoveryNoticeState extends State<RecoveryNotice> {
               child: ExpansionTile(
                 tilePadding: EdgeInsets.zero,
                 childrenPadding: EdgeInsets.zero,
-                title: const Text('技术信息', style: TextStyle(fontSize: 12)),
+                dense: true,
+                title: Text(
+                  '技术信息',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
                 children: [
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxHeight: 160),

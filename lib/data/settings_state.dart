@@ -252,6 +252,22 @@ class SettingsState {
   bool get ttsConfigured => ttsApi.isConfiguredWith(ttsApiKey);
   bool get asrConfigured => asrApi.isConfiguredWith(asrApiKey);
 
+  /// Official DeepSeek chat key also covers `/v1/tools/tts` and `/v1/tools/asr`.
+  /// Absent when a separate speech endpoint is the one that should be used,
+  /// or when the active chat provider is not official DeepSeek.
+  MediaApiConfig? officialDeepSeekSpeech({
+    required bool separateSpeechConfigured,
+  }) {
+    if (separateSpeechConfigured) return null;
+    if (!config.isOfficialDeepSeek || !config.isReady) return null;
+    return MediaApiConfig(
+      baseUrl: config.baseUrl,
+      model: 'deepseek-tools',
+      voice: 'stella',
+      speechProtocol: SpeechApiProtocol.deepseekTools,
+    );
+  }
+
   ProviderProfile? get active {
     if (profiles.isEmpty) return null;
     return profiles.firstWhere(

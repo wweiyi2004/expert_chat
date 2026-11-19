@@ -36,23 +36,24 @@ import '../settings/model_setup_page.dart';
 import '../shared/recovery_notice.dart';
 import '../../domain/errors/app_failure.dart';
 import '../memory/memory_candidate_review_sheet.dart';
-import '../story/director_story_setup_page.dart';
-import '../story/ensemble_setup_page.dart';
 import '../story/story_panel.dart';
 import '../study/study_session_actions.dart';
 import 'jump_to_message.dart';
 import 'pending_share.dart';
+import 'chat_pane_commands.dart';
 import 'chat_workspace_sidebar.dart';
+import 'css_chat_pane.dart';
 
 import 'controllers/chat_speech_controller.dart';
 import 'controllers/voice_conversation_controller.dart';
 import 'widgets/chat_composer.dart';
-import 'widgets/context_usage_chip.dart';
-import 'widgets/chat_work_mode_switch.dart';
 import 'widgets/conversation_outline_panel.dart';
 import 'widgets/image_pick_confirm_bar.dart';
 import 'widgets/attachment_picker.dart';
 import 'widgets/message_bubble.dart';
+import 'widgets/source_panel.dart';
+import 'widgets/thinking_panel.dart' show SourceScope;
+import 'widgets/scroll_rail.dart';
 import 'widgets/voice_conversation_panel.dart';
 
 export 'chat_workspace_sidebar.dart' show ChatWorkspaceSidebar;
@@ -93,6 +94,8 @@ class _ChatScaffoldSlice {
     this.targetTotalChars = 0,
     this.customMcpServerIds = '',
     this.workMode = false,
+    this.messageCount = 0,
+    this.branchPeak = 0,
     this.conversationIds = '',
   });
 
@@ -131,6 +134,18 @@ class _ChatScaffoldSlice {
       targetTotalChars: current?.targetTotalChars ?? 0,
       customMcpServerIds: (current?.customMcpServerIds ?? const []).join(','),
       workMode: current?.workMode ?? false,
+      messageCount: current?.activePath.length ?? 0,
+      // How many siblings the busiest node has — i.e. how wide the branch tree
+      // gets. `branchInfo` returns (index, total) per message, so the largest
+      // total along the visible path is the branch count the user perceives.
+      branchPeak: current == null
+          ? 0
+          : current.activePath.fold<int>(
+              0,
+              (peak, m) => peak > current.branchInfo(m.id).$2
+                  ? peak
+                  : current.branchInfo(m.id).$2,
+            ),
       conversationIds: [
         for (final c in s?.conversations ?? const <Conversation>[]) c.id,
       ].join(','),
@@ -168,6 +183,8 @@ class _ChatScaffoldSlice {
   final int targetTotalChars;
   final String customMcpServerIds;
   final bool workMode;
+  final int messageCount;
+  final int branchPeak;
   final String conversationIds;
 
   @override
@@ -204,6 +221,8 @@ class _ChatScaffoldSlice {
       targetTotalChars == other.targetTotalChars &&
       customMcpServerIds == other.customMcpServerIds &&
       workMode == other.workMode &&
+      messageCount == other.messageCount &&
+      branchPeak == other.branchPeak &&
       conversationIds == other.conversationIds;
 
   @override
@@ -239,6 +258,8 @@ class _ChatScaffoldSlice {
     targetTotalChars,
     customMcpServerIds,
     workMode,
+    messageCount,
+    branchPeak,
     conversationIds,
   ]);
 }
@@ -264,9 +285,16 @@ class _ChatPageState extends ConsumerState<ChatPage>
   bool _picking = false;
   int _composerEpoch = 0;
 
+  // Design §06: sources open in a side drawer on desktop and a sheet on
+  // phone. Null = closed.
+  List<SearchActivityItem>? _openSources;
+  GlobalKey? _sourceOverlayKey;
+
   bool _isComposerCurrent(int epoch) => mounted && epoch == _composerEpoch;
   bool _imageMode = false;
   bool _longTaskMode = false;
+  bool _useCssChat = true;
+  bool _cssUnavailable = false;
 
   /// After system image pick: confirm strip (scroll + checkbox) before attach.
   List<PendingImagePick>? _pendingImagePicks;
@@ -283,7 +311,12 @@ class _ChatPageState extends ConsumerState<ChatPage>
   double _outlineWidth = 280;
 
   /// Wide-layout history pane toggle (desktop).
-  bool _historyOpen = true;
+  ///
+  /// No longer toggled: the app bar's sidebar button was removed with the rest
+  /// of the §09 bar controls. On wide layouts `AppShell` owns the sidebar, so
+  /// the inline pane below is only reachable when ChatPage is hosted without
+  /// the desktop shell.
+  final bool _historyOpen = true;
   double _historyWidth = WorkspacePaneDefaults.historyWidth;
   double _toolsWidth = WorkspacePaneDefaults.toolsWidth;
 
@@ -342,12 +375,19 @@ class _ChatPageState extends ConsumerState<ChatPage>
       getMimoService: () => ref.read(mimoSpeechInputServiceProvider),
       getCloudConfig: () {
         final settings = ref.read(settingsControllerProvider).value;
-        return settings != null && settings.asrConfigured
-            ? CloudSpeechConfig(
-                config: settings.asrApi,
-                apiKey: settings.asrApiKey,
-              )
-            : null;
+        if (settings == null) return null;
+        if (settings.asrConfigured) {
+          return CloudSpeechConfig(
+            config: settings.asrApi,
+            apiKey: settings.asrApiKey,
+          );
+        }
+        final official = settings.officialDeepSeekSpeech(
+          separateSpeechConfigured: false,
+        );
+        return official == null
+            ? null
+            : CloudSpeechConfig(config: official, apiKey: settings.apiKey);
       },
       onNotice: _showSpeechNotice,
     )..addListener(_onSpeechChanged);
@@ -592,13 +632,17 @@ class _ChatPageState extends ConsumerState<ChatPage>
     required SettingsState? settings,
   }) {
     final ui = settings?.ui ?? const UiPrefs();
+    final official = settings?.officialDeepSeekSpeech(
+      separateSpeechConfigured: settings.ttsConfigured,
+    );
+    final useOfficial = official != null;
     return TextToSpeechRequest(
       messageId: messageId,
       text: text,
       rate: ui.ttsSpeed.speechRate,
       autoEmotion: ui.ttsAutoEmotion,
-      apiConfig: settings?.ttsApi,
-      apiKey: settings?.ttsApiKey ?? '',
+      apiConfig: useOfficial ? official : settings?.ttsApi,
+      apiKey: useOfficial ? settings!.apiKey : (settings?.ttsApiKey ?? ''),
     );
   }
 
@@ -1718,6 +1762,33 @@ class _ChatPageState extends ConsumerState<ChatPage>
     });
   }
 
+  Future<void> _openSourcesOverlay(
+    List<SearchActivityItem> items,
+    double width,
+  ) async {
+    final key = _sourceOverlayKey = GlobalKey();
+    try {
+      await showSourcesForWidth(context, items, width: width, panelKey: key);
+    } finally {
+      if (_sourceOverlayKey == key) _sourceOverlayKey = null;
+    }
+  }
+
+  void _clearConversationSources() {
+    _openSources = null;
+    final key = _sourceOverlayKey;
+    if (key == null) return;
+    _sourceOverlayKey = null;
+    // A switch can arrive before the drawer/sheet has built. Remove exactly
+    // its route after layout; never pop an unrelated dialog above it.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final panelContext = key.currentContext;
+      if (panelContext == null) return;
+      final route = ModalRoute.of(panelContext);
+      if (route != null && route.isActive) route.navigator?.removeRoute(route);
+    });
+  }
+
   void _openPlot(Conversation convo, {required bool canPinTools}) {
     if (canPinTools) {
       setState(() => _toolsOpen = true);
@@ -1737,6 +1808,7 @@ class _ChatPageState extends ConsumerState<ChatPage>
     // Switching conversations resumes following and snaps to the latest turn.
     ref.listen(chatControllerProvider, (prev, next) {
       if (prev?.value?.currentId != next.value?.currentId) {
+        _useCssChat = true;
         if (_voice.active) unawaited(_voice.exit());
         _composerEpoch++;
         if (prev?.value?.currentId != null) {
@@ -1746,6 +1818,7 @@ class _ChatPageState extends ConsumerState<ChatPage>
         }
         _stick = true;
         _messageKeys.clear();
+        _clearConversationSources();
         if (_selecting) {
           _selecting = false;
           _selectedIds.clear();
@@ -1784,11 +1857,38 @@ class _ChatPageState extends ConsumerState<ChatPage>
       if (next != null) _scheduleSharedPayload();
     });
 
+    // Sidebar footer entries (outline / export / memories) reach the pane
+    // through this queue because at ≥840px the sidebar is rendered by
+    // AppShell, outside this page's subtree.
+    ref.listen<List<ChatPaneCommand>>(chatPaneCommandProvider, (prev, next) {
+      if (next.isEmpty) return;
+      for (final command in ref.read(chatPaneCommandProvider.notifier).take()) {
+        switch (command) {
+          case ChatPaneCommand.toggleOutline:
+            // Width is unknown here (outside LayoutBuilder), and `_toggleOutline`
+            // needs it; `wide` is re-derived from the current media size.
+            _toggleOutline(
+              wide:
+                  MediaQuery.sizeOf(context).width >=
+                  WorkspaceBreakpoints.dualPane,
+            );
+          case ChatPaneCommand.exportMarkdown:
+            unawaited(
+              _export(ref.read(chatControllerProvider).value?.current),
+            );
+          case ChatPaneCommand.extractMemories:
+            final current = ref.read(chatControllerProvider).value?.current;
+            if (current != null) unawaited(_extractMemoryCandidates(current));
+        }
+      }
+    });
+
     // History search “定位” → scroll to a specific message once the list
     // has built GlobalKeys for the new conversation's bubbles.
     ref.listen<String?>(pendingJumpMessageIdProvider, (prev, next) {
       final id = next;
       if (id == null || id.isEmpty) return;
+      if (_useCssChat) setState(() => _useCssChat = false);
       // Capture messenger before any async gap (use_build_context_synchronously).
       final messenger = ScaffoldMessenger.maybeOf(context);
       void tryJump([int attempt = 0]) {
@@ -1864,11 +1964,15 @@ class _ChatPageState extends ConsumerState<ChatPage>
             final triplePane =
                 constraints.maxWidth >= WorkspaceBreakpoints.triplePane;
             final storyLike = slice.isStory || slice.isEnsemble;
+            final cssWorkspace = ownsWorkspaceSidebar && CssChatPane.supported &&
+                !_cssUnavailable && _useCssChat && !storyLike && !slice.isStudy;
             final showHistory =
-                ownsWorkspaceSidebar && dualPane && _historyOpen;
+                ownsWorkspaceSidebar && dualPane && _historyOpen && !cssWorkspace;
             final showTools = triplePane && storyLike && _toolsOpen;
             final showOutline =
                 dualPane && _outlineOpen && slice.hasCurrent && !showTools;
+            // Design §06: source drawer is a peer of the outline pane.
+            final showSources = dualPane && _openSources != null;
             final scheme = Theme.of(context).colorScheme;
             final speakerName = _characterNameForId(
               slice.isStory ? slice.characterId : null,
@@ -1886,60 +1990,97 @@ class _ChatPageState extends ConsumerState<ChatPage>
                 : beats.isEmpty
                 ? null
                 : '节拍 ${slice.plotCursor.clamp(0, beats.length)}/${beats.length}';
-            final settings = ref.watch(settingsControllerProvider).value;
-            final contextEnabled = settings?.context.enabled ?? false;
-            final canShowMemoryCandidates =
-                slice.hasCurrent && !storyLike && slice.hasUserActivity;
-            final canExtractMemoryCandidates =
-                canShowMemoryCandidates &&
-                settings?.memoryEnabled == true &&
-                !slice.isStreaming &&
-                !_extractingMemoryCandidates;
-            final contextReport = slice.currentId == null
-                ? null
-                : ref.watch(
-                    chatControllerProvider.select(
-                      (async) => async.value?.contextReports,
-                    ),
-                  )?[slice.currentId!];
-            final contextInputBudget = settings?.context.inputBudgetTokens ?? 0;
-            final showWorkMode =
-                slice.hasCurrent &&
-                !slice.isStory &&
-                !slice.isEnsemble &&
-                !slice.isStudy;
+            // Design §09 `.topbar .ttl small`: one mono subline under the title.
+            // Branch count is real (`branchInfo` over the active path); the
+            // message count replaces the prototype's 「已同步」, which this app
+            // has no feature to support.
+            final branchCount = slice.hasCurrent
+                ? slice.branchPeak
+                : 0;
+            final messageCount = slice.messageCount;
+            final showSubtitle = slice.hasCurrent && messageCount > 0;
+            final subtitleText = branchCount > 1
+                ? '$branchCount 个分支 · $messageCount 条消息'
+                : '$messageCount 条消息';
             return Scaffold(
               appBar: AppBar(
-                centerTitle: false,
-                toolbarHeight: constraints.maxWidth < 600 && showWorkMode
+                // Design §09: one row — menu, title (centred), new.
+                centerTitle: true,
+                toolbarHeight: cssWorkspace ? 44 : constraints.maxWidth < 600 && showSubtitle
                     ? 72
                     : null,
                 titleSpacing: dualPane ? 20 : 8,
+                // Design §09 `.topbar .ttl`: 13.5 w500 over a mono subline,
+                // not the 16/700 app-bar default.
+                titleTextStyle: TextStyle(
+                  fontFamily: 'NotoSansSC',
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                  color: scheme.onSurface,
+                ),
+                // §08: below 840 the history is a drawer, and since the phone
+                // shell hides its bottom bar on this page the drawer is the only
+                // way to reach 工具 / 设置 — so the opener must exist on every
+                // single-pane layout, not just the desktop shell.
+                leading: cssWorkspace || (!dualPane && !showHistory)
+                    // `Scaffold.of` must look up from inside the AppBar, not
+                    // from the page's own context — the latter resolves to the
+                    // shell's Scaffold, whose drawer this is not, so the tap
+                    // silently did nothing.
+                    ? Builder(
+                        builder: (barContext) => IconButton(
+                          tooltip: '会话列表',
+                          icon: const Icon(Icons.menu_rounded),
+                          onPressed: () =>
+                              Scaffold.of(barContext).openDrawer(),
+                        ),
+                      )
+                    : null,
                 title: LayoutBuilder(
                   builder: (context, constraints) {
                     final compactTitle =
-                        showWorkMode && constraints.maxWidth < 240;
-                    final modeIcon = Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: modeColor.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(11),
-                        border: Border.all(
-                          color: modeColor.withValues(alpha: 0.28),
-                        ),
-                      ),
-                      child: Icon(
-                        ModeStyle.icon(mode, outlined: false),
-                        size: 17,
-                        color: modeColor,
-                      ),
+                        showSubtitle && constraints.maxWidth < 240;
+                    // The mode icon moved into the title row as a small glyph:
+                    // a full 32px tile competed with the centred title.
+                    final modeIcon = Icon(
+                      ModeStyle.icon(mode, outlined: false),
+                      size: 15,
+                      color: modeColor,
                     );
                     final titleBlock = Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(titleText, overflow: TextOverflow.ellipsis),
+                        Text(
+                          titleText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        // Design §09 `.topbar .ttl small`: a mono subline under
+                        // the title. The prototype reads 「3 个分支 · 已同步」, but
+                        // this app has no sync feature, so the same slot carries
+                        // what it can actually measure: branch count and message
+                        // count. Printing a sync state that does not exist would
+                        // tell the user their data is backed up somewhere it is
+                        // not.
+                        if (showSubtitle)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 1),
+                            child: Text(
+                              subtitleText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: 'NotoSansMono',
+                                fontWeight: FontWeight.w400,
+                                fontSize: 10.5,
+                                height: 1.3,
+                                color: scheme.onSurfaceVariant.withValues(
+                                  alpha: 0.8,
+                                ),
+                              ),
+                            ),
+                          ),
                         if (slice.hasCurrent && storyLike)
                           Padding(
                             padding: const EdgeInsets.only(top: 2),
@@ -1998,12 +2139,16 @@ class _ChatPageState extends ConsumerState<ChatPage>
                           ? constraints.maxHeight
                           : 56,
                       child: Row(
+                        // Design §09: the title is centred on the bar, with the
+                        // mode glyph tucked beside it — not parked at the left
+                        // edge, which pushed the whole title off-centre.
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          if (!compactTitle) ...[
+                          if (!compactTitle && !cssWorkspace) ...[
                             modeIcon,
-                            const SizedBox(width: 8),
+                            const SizedBox(width: 6),
                           ],
-                          if (showWorkMode && compactTitle)
+                          if (showSubtitle && compactTitle)
                             Expanded(
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
@@ -2017,22 +2162,26 @@ class _ChatPageState extends ConsumerState<ChatPage>
                                       context,
                                     ).textTheme.labelMedium,
                                   ),
-                                  ChatWorkModeSwitch(
-                                    workMode: slice.workMode,
-                                    onChanged: controller.setWorkMode,
+                                  Text(
+                                    subtitleText,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: 'NotoSansMono',
+                                      fontSize: 10.5,
+                                      height: 1.3,
+                                      color: scheme.onSurfaceVariant.withValues(
+                                        alpha: 0.8,
+                                      ),
+                                    ),
                                   ),
                                 ],
                               ),
                             )
                           else ...[
-                            Expanded(child: titleBlock),
-                            if (showWorkMode) ...[
-                              const SizedBox(width: 8),
-                              ChatWorkModeSwitch(
-                                workMode: slice.workMode,
-                                onChanged: controller.setWorkMode,
-                              ),
-                            ],
+                            // Flexible, not Expanded: the block must keep its
+                            // intrinsic width for the Row to centre it.
+                            Flexible(child: titleBlock),
                           ],
                         ],
                       ),
@@ -2046,184 +2195,31 @@ class _ChatPageState extends ConsumerState<ChatPage>
                     color: scheme.outlineVariant.withValues(alpha: 0.85),
                   ),
                 ),
+                // Design §09 `.topbar`: exactly one trailing control, the `+`.
+                // Everything else moved to the sidebar footer (outline, export,
+                // context budget) or the composer's “+” tray (work mode), so the
+                // bar is menu / title+subline / plus and nothing competes with
+                // the title.
                 actions: [
-                  if (contextEnabled)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: Center(
-                        child: ContextUsageChip(
-                          compact: constraints.maxWidth < 480,
-                          report: contextReport,
-                          inputBudget: contextInputBudget,
-                        ),
-                      ),
-                    ),
-                  if (ownsWorkspaceSidebar && dualPane)
+                  if (!_useCssChat &&
+                      !_cssUnavailable &&
+                      CssChatPane.supported &&
+                      !storyLike &&
+                      !slice.isStudy)
                     IconButton(
-                      tooltip: _historyOpen ? '隐藏会话列表' : '显示会话列表',
-                      icon: Icon(
-                        _historyOpen
-                            ? Icons.view_sidebar_outlined
-                            : Icons.view_sidebar,
-                      ),
-                      onPressed: () =>
-                          setState(() => _historyOpen = !_historyOpen),
+                      tooltip: '返回简洁会话',
+                      icon: const Icon(Icons.chat_bubble_outline),
+                      onPressed: () => setState(() => _useCssChat = true),
                     ),
-                  if (slice.hasCurrent && dualPane)
-                    IconButton(
-                      tooltip: _outlineOpen ? '隐藏大纲' : '大纲',
-                      icon: Icon(
-                        _outlineOpen ? Icons.list_alt : Icons.list_alt_outlined,
-                      ),
-                      onPressed: () => _toggleOutline(wide: true),
-                    ),
-                  if (triplePane && storyLike)
-                    IconButton(
-                      tooltip: _toolsOpen ? '隐藏情节面板' : '显示情节面板',
-                      icon: Icon(
-                        _toolsOpen
-                            ? Icons.vertical_split
-                            : Icons.vertical_split_outlined,
-                      ),
-                      onPressed: () => setState(() {
-                        _toolsOpen = !_toolsOpen;
-                        if (_toolsOpen) _outlineOpen = false;
-                      }),
-                    ),
-                  if (!widget.desktopShell)
-                    PopupMenuButton<String>(
-                      tooltip: '新建',
-                      icon: const Icon(Icons.add_comment_outlined),
-                      onSelected: (v) {
-                        if (v == 'chat') {
-                          controller.newConversation();
-                        } else if (v == 'story') {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => const DirectorStorySetupPage(),
-                            ),
-                          );
-                        } else if (v == 'ensemble') {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => const EnsembleSetupPage(),
-                            ),
-                          );
-                        }
-                      },
-                      itemBuilder: (_) => [
-                        PopupMenuItem(
-                          value: 'chat',
-                          child: ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            leading: Icon(
-                              ModeStyle.icon(ConversationMode.chat),
-                              color: ModeStyle.chat,
-                            ),
-                            title: Text(
-                              ModeStyle.longLabel(ConversationMode.chat),
-                            ),
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'story',
-                          child: ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            leading: Icon(
-                              ModeStyle.icon(ConversationMode.story),
-                              color: ModeStyle.story,
-                            ),
-                            title: Text('导演故事'),
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'ensemble',
-                          child: ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            leading: Icon(
-                              ModeStyle.icon(ConversationMode.ensemble),
-                              color: ModeStyle.ensemble,
-                            ),
-                            title: Text(
-                              ModeStyle.longLabel(ConversationMode.ensemble),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  PopupMenuButton<String>(
-                    tooltip: '更多',
-                    icon: const Icon(Icons.more_horiz),
-                    onSelected: (v) {
-                      final current = ref
-                          .read(chatControllerProvider)
-                          .value
-                          ?.current;
-                      if (v == 'outline') {
-                        _toggleOutline(wide: dualPane);
-                      } else if (v == 'export') {
-                        unawaited(_export(current));
-                      } else if (v == 'memory_candidates' && current != null) {
-                        unawaited(_extractMemoryCandidates(current));
-                      }
-                    },
-                    itemBuilder: (_) => [
-                      if (slice.hasCurrent)
-                        const PopupMenuItem(
-                          value: 'outline',
-                          child: ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            leading: Icon(Icons.list_alt_outlined),
-                            title: Text('大纲'),
-                          ),
-                        ),
-                      const PopupMenuItem(
-                        value: 'export',
-                        child: ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          leading: Icon(Icons.ios_share_outlined),
-                          title: Text('导出 Markdown'),
-                        ),
-                      ),
-                      if (canShowMemoryCandidates)
-                        PopupMenuItem(
-                          value: 'memory_candidates',
-                          enabled: canExtractMemoryCandidates,
-                          child: ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            leading: _extractingMemoryCandidates
-                                ? const SizedBox.square(
-                                    dimension: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : const Icon(Icons.auto_awesome_outlined),
-                            title: Text(
-                              _extractingMemoryCandidates
-                                  ? '正在整理候选记忆…'
-                                  : '整理候选记忆',
-                            ),
-                            subtitle: Text(
-                              settings?.memoryEnabled != true
-                                  ? '请先在设置中开启长期记忆'
-                                  : slice.isStreaming
-                                  ? '当前回复完成后可用'
-                                  : '从当前会话提取，确认后才写入',
-                            ),
-                          ),
-                        ),
-                    ],
+                  IconButton(
+                    key: const ValueKey('chat-new-conversation'),
+                    tooltip: '新会话',
+                    icon: const Icon(Icons.add_rounded),
+                    onPressed: controller.newConversation,
                   ),
                 ],
               ),
-              drawer: ownsWorkspaceSidebar && !dualPane
+              drawer: ownsWorkspaceSidebar && (!dualPane || cssWorkspace)
                   ? const _HistoryDrawer()
                   : null,
               body: Row(
@@ -2261,10 +2257,20 @@ class _ChatPageState extends ConsumerState<ChatPage>
                               ),
                             ),
                           )
-                        : _chatColumn(
-                            slice,
-                            controller,
-                            canPinTools: triplePane,
+                        : SourceScope(
+                            onOpen: (items) {
+                              if (dualPane) {
+                                setState(() => _openSources = items);
+                              } else {
+                                unawaited(_openSourcesOverlay(items, constraints.maxWidth));
+                              }
+                            },
+                            child: _chatColumn(
+                              slice,
+                              controller,
+                              canPinTools: triplePane,
+                              inlineHistory: cssWorkspace && dualPane && !showOutline && !showSources,
+                            ),
                           ),
                   ),
                   if (showOutline) ...[
@@ -2298,6 +2304,11 @@ class _ChatPageState extends ConsumerState<ChatPage>
                       ),
                     ),
                   ],
+                  if (showSources)
+                    SourcePanel(
+                      items: _openSources!,
+                      onClose: () => setState(() => _openSources = null),
+                    ),
                   if (showTools) ...[
                     _PaneResizeHandle(
                       onDrag: (dx) {
@@ -2332,6 +2343,126 @@ class _ChatPageState extends ConsumerState<ChatPage>
     _ChatScaffoldSlice slice,
     ChatController controller, {
     required bool canPinTools,
+    required bool inlineHistory,
+  }) {
+    Widget native(WidgetRef owner) =>
+        _nativeChatColumn(owner, slice, controller, canPinTools: canPinTools, inlineHistory: inlineHistory);
+    if (!_useCssChat ||
+        _cssUnavailable ||
+        !CssChatPane.supported ||
+        slice.isStory ||
+        slice.isEnsemble ||
+        slice.isStudy ||
+        _selecting ||
+        _voice.active ||
+        _speech.busy ||
+        _speech.listening ||
+        _picking ||
+        _pendingImagePicks != null ||
+        _attachments.isNotEmpty ||
+        _imageMode ||
+        _longTaskMode) {
+      return native(ref);
+    }
+
+    return Consumer(
+      builder: (context, ref, _) {
+        final state = ref.watch(chatControllerProvider).value;
+        final settings = ref.watch(settingsControllerProvider).value;
+        final current = state?.current;
+        // Rich messages retain their existing players, tool results and recovery
+        // actions until those controls have HTML equivalents.
+        if (state == null ||
+            state.errorVisibleFor(current?.id) ||
+            current?.recoveredStorage.isNotEmpty == true ||
+            (current?.activePath.any(
+                  (m) =>
+                      m.attachments.isNotEmpty ||
+                      m.citations.isNotEmpty ||
+                      m.searchActivities.isNotEmpty ||
+                      m.longTask != null ||
+                      m.recoveredStorage.isNotEmpty ||
+                      m.kind != MessageKind.text,
+                ) ??
+                false)) {
+          return native(ref);
+        }
+        final recent = _recentConversation(state);
+        return SafeArea(
+          top: false,
+          child: CssChatPane(
+            chat: state,
+            input: _input,
+            ui: settings?.ui ?? const UiPrefs(),
+            modelReady: settings?.config.isReady ?? false,
+            supportsEffort: settings?.config.capabilities.supportsReasoningEffort ?? false,
+            recent: recent,
+            showSidebar: !widget.desktopShell,
+            onSelectConversation: controller.selectConversation,
+            fallbackBuilder: (_) =>
+                Consumer(builder: (_, owner, _) => native(owner)),
+            isCurrentConversation: (id) =>
+                ref.read(chatControllerProvider).value?.current?.id == id,
+            onUnavailable: () => setState(() => _cssUnavailable = true),
+            onFollowing: (value) {
+              _stick = value;
+              _reportStreamView();
+            },
+            onAction: (action) async {
+              switch (action) {
+                case 'new':
+                  controller.newConversation();
+                case 'send':
+                  await _send();
+                case 'stop':
+                  final live = ref.read(chatControllerProvider).value;
+                  if (live?.isStreaming == true &&
+                      live?.streamingConvoId == current?.id) {
+                    controller.stop();
+                  }
+                case 'attach':
+                  await _pickDocuments();
+                case 'dictate':
+                  await _speech.toggleSpeech();
+                case 'effort-low':
+                case 'effort-high':
+                case 'effort-max':
+                  controller.setReasoningEffort(ReasoningEffort.fromWire(action.substring(7)));
+                case 'thinking':
+                  controller.toggleDeepThink();
+                case 'search':
+                  controller.toggleSearch();
+                case 'advanced':
+                  setState(() => _useCssChat = false);
+                case 'setup':
+                  await _openModelSetup();
+                case 'recent':
+                  if (recent != null) {
+                    await controller.selectConversation(recent.id);
+                  }
+                case 'photo':
+                  await _pickImages();
+                case 'voice':
+                  setState(() => _useCssChat = false);
+                  await _startVoiceConversation();
+                case 'library':
+                  await _openLibraryPicker();
+                case 'pasteFile':
+                  await _handleComposerPaste();
+              }
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _nativeChatColumn(
+    WidgetRef ref,
+    _ChatScaffoldSlice slice,
+    ChatController controller, {
+    required bool canPinTools,
+    required bool inlineHistory,
   }) {
     final convo = ref.read(chatControllerProvider).value?.current;
     final speakerName = _characterNameFor(convo);
@@ -2398,9 +2529,15 @@ class _ChatPageState extends ConsumerState<ChatPage>
             onOpenPlot: () => _openPlot(convo, canPinTools: canPinTools),
           ),
         Expanded(
-          child: Consumer(
-            builder: (context, ref, _) => _buildMessageList(ref, ui),
-          ),
+          child: Row(children: [
+            if (inlineHistory) ...[
+              const SizedBox(width: WorkspacePaneDefaults.historyWidth, child: ChatWorkspaceSidebar()),
+              const VerticalDivider(width: 1),
+            ],
+            Expanded(child: Consumer(
+              builder: (context, ref, _) => _buildMessageList(ref, ui),
+            )),
+          ]),
         ),
         if (_selecting)
           _SelectionShareBar(
@@ -2519,6 +2656,19 @@ class _ChatPageState extends ConsumerState<ChatPage>
     );
   }
 
+  /// The last conversation the user actually talked in, for the empty state's
+  /// 「继续最近会话」 entry. Excludes the brand-new empty one we are showing.
+  Conversation? _recentConversation(ChatState? state) {
+    if (state == null) return null;
+    Conversation? best;
+    for (final c in state.conversations) {
+      if (c.id == state.currentId) continue;
+      if (c.messages.isEmpty) continue;
+      if (best == null || c.updatedAt.isAfter(best.updatedAt)) best = c;
+    }
+    return best;
+  }
+
   Widget _buildMessageList(WidgetRef ref, UiPrefs ui) {
     final state = ref.watch(chatControllerProvider).value;
     final convo = state?.current;
@@ -2551,6 +2701,10 @@ class _ChatPageState extends ConsumerState<ChatPage>
               _input.selection = TextSelection.collapsed(offset: text.length);
             }
           },
+          recent: _recentConversation(state),
+          onOpenRecent: (c) => controller.selectConversation(c.id),
+          onStartVoice: kIsWeb ? null : _startVoiceConversation,
+          onOpenLibrary: _openLibraryPicker,
         ),
       );
     }
@@ -2678,8 +2832,20 @@ class _ChatPageState extends ConsumerState<ChatPage>
             bottom: 12,
             child: Center(child: _JumpToBottomButton(onTap: _jumpToBottom)),
           ),
+        // Design §13: the platform scrollbar is replaced by a timeline-style
+        // rail — a 1px line with a pill thumb, same vocabulary as the
+        // thinking chain. Hidden entirely when the conversation fits.
+        // §09 `.scroll-rail` is 14px wide, 6px from the edge, inset 18/20.
+        Positioned(
+          top: 18,
+          bottom: 20,
+          right: 6,
+          width: 14,
+          child: ScrollRail(controller: _scroll),
+        ),
       ],
     );
+
   }
 }
 
@@ -3124,10 +3290,24 @@ class _EmptyState extends StatelessWidget {
     required this.needsSetup,
     required this.onSetup,
     required this.onExample,
+    this.recent,
+    this.onOpenRecent,
+    this.onStartVoice,
+    this.onOpenLibrary,
   });
   final bool needsSetup;
   final VoidCallback onSetup;
   final ValueChanged<String> onExample;
+
+  /// Most recent other conversation, offered as a one-tap resume.
+  final Conversation? recent;
+  final ValueChanged<Conversation>? onOpenRecent;
+
+  /// Opens hands-free voice conversation; null hides the entry.
+  final VoidCallback? onStartVoice;
+
+  /// Opens the library picker; null hides the 「按项目整理」 entry.
+  final VoidCallback? onOpenLibrary;
 
   @override
   Widget build(BuildContext context) {
@@ -3142,6 +3322,14 @@ class _EmptyState extends StatelessWidget {
                   .clamp(0.0, double.infinity)
                   .toDouble()
             : 0.0;
+
+        if (needsSetup) {
+          return _setupCard(context, compact, edge, minContentHeight);
+        }
+
+        // Design §09-01: a heading plus four capability entries — resume the
+        // last conversation, ask with a photo, start voice, file by project.
+        // Only entries backed by a real capability are drawn.
         return SingleChildScrollView(
           key: const ValueKey('chat-empty-state-scroll'),
           padding: EdgeInsets.all(edge),
@@ -3149,102 +3337,142 @@ class _EmptyState extends StatelessWidget {
             constraints: BoxConstraints(minHeight: minContentHeight),
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 360),
-                child: Container(
-                  padding: compact
-                      ? const EdgeInsets.fromLTRB(20, 18, 20, 18)
-                      : const EdgeInsets.fromLTRB(28, 28, 28, 24),
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainer.withValues(alpha: 0.88),
-                    borderRadius: BorderRadius.circular(compact ? 20 : 24),
-                    border: Border.all(
-                      color: scheme.outlineVariant.withValues(alpha: 0.9),
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      '今天想聊点什么？',
+                      style: TextStyle(fontSize: compact ? 17 : 19, fontWeight: FontWeight.w700, color: scheme.onSurface),
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: scheme.shadow.withValues(alpha: 0.05),
-                        blurRadius: 24,
-                        offset: const Offset(0, 10),
-                      ),
+                    const SizedBox(height: 13),
+                    if (recent != null && onOpenRecent != null) ...[
+                      _EmptyEntry(icon: Icons.history, title: '继续最近会话', subtitle: recent!.title, onTap: () => onOpenRecent!(recent!)),
+                      const SizedBox(height: 6),
                     ],
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: compact ? 44 : 56,
-                        height: compact ? 44 : 56,
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              scheme.primary,
-                              Color.lerp(
-                                scheme.primary,
-                                scheme.secondary,
-                                0.35,
-                              )!,
-                            ],
-                          ),
-                          borderRadius: BorderRadius.circular(
-                            compact ? 15 : 18,
-                          ),
-                        ),
-                        child: Icon(
-                          Icons.auto_awesome,
-                          color: scheme.onPrimary,
-                          size: compact ? 23 : 28,
-                        ),
-                      ),
-                      SizedBox(height: compact ? 12 : 18),
-                      Text(
-                        '开始一段对话',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      SizedBox(height: compact ? 6 : 8),
-                      Text(
-                        needsSetup
-                            ? '先连接你使用的模型服务，验证成功后即可开始。'
-                            : '写下你的问题，或从一个小任务开始。',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                          height: compact ? 1.35 : 1.5,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      if (needsSetup)
-                        FilledButton.icon(
-                          key: const ValueKey('chat-connect-model'),
-                          onPressed: onSetup,
-                          icon: const Icon(Icons.add),
-                          label: const Text('连接模型，开始使用'),
-                        )
-                      else
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            OutlinedButton(
-                              onPressed: () =>
-                                  onExample('帮我梳理一个问题，并给出清晰的行动步骤。'),
-                              child: const Text('梳理思路'),
-                            ),
-                            OutlinedButton(
-                              onPressed: () =>
-                                  onExample('请帮我解读接下来提供的资料，提炼重点和待确认的问题。'),
-                              child: const Text('解读资料'),
-                            ),
-                          ],
-                        ),
+                    Row(children: [
+                      Expanded(child: _EmptyEntry(icon: Icons.image_outlined, title: '发张照片问问', onTap: () => onExample('请解读这张图片：'))),
+                      if (onStartVoice != null) ...[
+                        const SizedBox(width: 6),
+                        Expanded(child: _EmptyEntry(icon: Icons.headset_mic_outlined, title: '开始语音对话', onTap: onStartVoice!)),
+                      ],
+                    ]),
+                    if (onOpenLibrary != null) ...[
+                      const SizedBox(height: 6),
+                      _EmptyEntry(icon: Icons.folder_outlined, title: '按项目整理', subtitle: '资料库 · 素材 · 生图记录', onTap: onOpenLibrary!),
                     ],
-                  ),
+                  ],
                 ),
               ),
             ),
           ),
         );
       },
+    );
+  }
+
+  Widget _setupCard(
+    BuildContext context,
+    bool compact,
+    double edge,
+    double minContentHeight,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
+    return SingleChildScrollView(
+      key: const ValueKey('chat-empty-state-scroll'),
+      padding: EdgeInsets.all(edge),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: minContentHeight),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: compact ? 44 : 52,
+                  height: compact ? 44 : 52,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        scheme.primary,
+                        Color.lerp(scheme.primary, scheme.secondary, 0.35)!,
+                      ],
+                    ),
+                    borderRadius: BorderRadius.circular(compact ? 14 : 16),
+                  ),
+                  child: Icon(
+                    Icons.auto_awesome,
+                    color: scheme.onPrimary,
+                    size: compact ? 22 : 26,
+                  ),
+                ),
+                SizedBox(height: compact ? 12 : 16),
+                Text(
+                  '开始一段对话',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '先连接你使用的模型服务，验证成功后即可开始。',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  key: const ValueKey('chat-connect-model'),
+                  onPressed: onSetup,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('连接模型，开始使用'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyEntry extends StatelessWidget {
+  const _EmptyEntry({
+    required this.icon,
+    required this.title,
+    required this.onTap,
+    this.subtitle,
+  });
+
+  final IconData icon;
+  final String title;
+  final VoidCallback onTap;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return OutlinedButton(
+      onPressed: onTap,
+      style: OutlinedButton.styleFrom(
+        alignment: Alignment.centerLeft,
+        foregroundColor: scheme.onSurface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+        side: BorderSide(color: scheme.outlineVariant),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 17, color: scheme.primary),
+          const SizedBox(height: 4),
+          Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+          if (subtitle != null)
+            Text(subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant)),
+        ],
+      ),
     );
   }
 }

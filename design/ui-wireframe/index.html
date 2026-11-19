@@ -1,716 +1,332 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-  <title>Expert Chat · 产品级线框</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Expert Chat · 手机与桌面端 UI 原型</title>
+  <link rel="stylesheet" href="styles.css">
 </head>
-<body>
-  <div class="stage">
-    <aside class="legend">
-      <div class="legend-brand">
-        <div class="legend-logo" aria-hidden="true">
-          <span class="material-symbols-outlined">auto_awesome</span>
-        </div>
-        <div>
-          <h1>Expert Chat</h1>
-          <p class="tag">阶段 0 · 产品级可点原型</p>
-        </div>
+<body data-theme="light">
+  <svg class="svg-defs" aria-hidden="true">
+    <defs>
+      <symbol id="i-logo" viewBox="0 0 24 24"><path d="M12 2.8c.6 5.3 3.9 8.6 9.2 9.2-5.3.6-8.6 3.9-9.2 9.2-.6-5.3-3.9-8.6-9.2-9.2 5.3-.6 8.6-3.9 9.2-9.2Z" fill="currentColor" stroke="none"/><path d="M19 2.5c.2 1.9 1.4 3.1 3.3 3.3-1.9.2-3.1 1.4-3.3 3.3-.2-1.9-1.4-3.1-3.3-3.3 1.9-.2 3.1-1.4 3.3-3.3Z" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20 15a3 3 0 0 1-3 3H9l-5 3v-6a3 3 0 0 1-1-2.2V7a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3Z"/></symbol>
+      <symbol id="i-tools" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></symbol>
+      <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/></symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-paperclip" viewBox="0 0 24 24"><path d="m20.5 11.5-8.8 8.8a5 5 0 0 1-7.1-7.1l9.5-9.5a3.3 3.3 0 0 1 4.7 4.7l-9.6 9.6a1.7 1.7 0 0 1-2.4-2.4l8.9-8.9"/></symbol>
+      <symbol id="i-brain" viewBox="0 0 24 24"><path d="M9.5 4.5A3.5 3.5 0 0 0 6 8v.3A3.5 3.5 0 0 0 4.5 15 3.5 3.5 0 0 0 8 18.4 3 3 0 0 0 12 20V6.5a2.5 2.5 0 0 0-2.5-2ZM14.5 4.5A3.5 3.5 0 0 1 18 8v.3a3.5 3.5 0 0 1 1.5 6.7 3.5 3.5 0 0 1-3.5 3.4 3 3 0 0 1-4 1.6V6.5a2.5 2.5 0 0 1 2.5-2Z"/><path d="M8 9.5c1.7 0 3 1.3 3 3m5-3c-1.7 0-3 1.3-3 3M7 16c0-1.7 1.3-3 3-3m7 6c0-1.7-1.3-3-3-3"/></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14.6 14.6 0 0 1 0 18M12 3a14.6 14.6 0 0 0 0 18"/></symbol>
+      <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="m6 11 6-6 6 6M12 5v14"/></symbol>
+      <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+      <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+      <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+      <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 8a7 7 0 0 1 11.7-1L20 12M4 12l2.2 5a7 7 0 0 0 11.7-1"/></symbol>
+      <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 16V3m0 0L7 8m5-5 5 5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></symbol>
+      <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11a2 2 0 0 1 2 2v16a3 3 0 0 0-3-3H4ZM20 5.5A2.5 2.5 0 0 0 17.5 3H13v18a3 3 0 0 1 3-3h4Z"/></symbol>
+      <symbol id="i-study" viewBox="0 0 24 24"><path d="m3 9 9-5 9 5-9 5Z"/><path d="M7 11.5V16c2.8 2.3 7.2 2.3 10 0v-4.5M21 9v6"/></symbol>
+      <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="m7 9 3 3-3 3M13 15h4"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></symbol>
+      <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></symbol>
+      <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12v7c0 1.7 3.6 3 8 3s8-1.3 8-3v-7"/></symbol>
+      <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0 0 18h1.5a1.8 1.8 0 0 0 1.3-3c-.9-.9-.3-2.5 1-2.5H18a3 3 0 0 0 3-3A9.5 9.5 0 0 0 12 3Z"/><circle cx="7.5" cy="10" r=".8" fill="currentColor"/><circle cx="10" cy="6.8" r=".8" fill="currentColor"/><circle cx="14.5" cy="7" r=".8" fill="currentColor"/></symbol>
+      <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v2M16 5.5a3 3 0 0 1 0 5.8M17 14a5 5 0 0 1 4 4.9V20"/></symbol>
+      <symbol id="i-pen" viewBox="0 0 24 24"><path d="m14 5 5 5M4 20l3.5-.7L20 6.8a1.8 1.8 0 0 0 0-2.6l-.2-.2a1.8 1.8 0 0 0-2.6 0L4.7 16.5Z"/></symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 15.5A9 9 0 0 1 8.5 3.5a9 9 0 1 0 12 12Z"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M19 5l-1.4 1.4M6.4 17.6 5 19"/></symbol>
+      <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2.5" y="3.5" width="19" height="13" rx="2"/><path d="M8 21h8m-4-4.5V21"/></symbol>
+      <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 5h4m-3 14h2"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/></symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12m0 0 5-5m-5 5-5-5M4 19v2h16v-2"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></symbol>
+      <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 3h6l1 4H8ZM6 7l1 14h10l1-14M10 11v6m4-6v6"/></symbol>
+    </defs>
+  </svg>
+
+  <header class="prototype-bar">
+    <a class="prototype-brand" href="#" aria-label="Expert Chat 原型首页">
+      <span class="prototype-mark"><svg><use href="#i-logo"/></svg></span>
+      <span>Expert Chat</span>
+      <span class="version">UI 2.0</span>
+    </a>
+    <div class="prototype-actions">
+      <div class="device-switch" aria-label="预览设备">
+        <button class="active" type="button" data-device="desktop" aria-pressed="true"><svg><use href="#i-monitor"/></svg><span>桌面</span></button>
+        <button type="button" data-device="mobile" aria-pressed="false"><svg><use href="#i-phone"/></svg><span>手机</span></button>
       </div>
-      <p>信息架构与阶段 1 一致；视觉按上线标准打样（Material Symbols + 统一头像体系）。</p>
-      <ol>
-        <li><strong>会话</strong> 主舞台 / 列表 / 情节 Sheet</li>
-        <li><strong>创作</strong> 角色卡 / 世界书</li>
-        <li><strong>我的</strong> Provider / 外观</li>
-      </ol>
-      <div class="legend-note" id="screenHint">当前：故事会话主屏</div>
-      <div class="legend-actions">
-        <button type="button" class="linkish" data-go="chat">重置到会话</button>
-        <button type="button" class="linkish" data-go="list">打开会话列表</button>
-        <button type="button" class="linkish" data-go="tablet">平板双栏示意</button>
-      </div>
-      <p class="legend-foot">头像使用 DiceBear（固定 seed，可换成用户上传图）。需联网加载字体与图标。</p>
+      <span class="toolbar-divider"></span>
+      <button class="toolbar-icon" id="themeToggle" type="button" aria-label="切换深色模式" title="切换明暗主题"><svg><use href="#i-moon"/></svg></button>
+    </div>
+  </header>
+
+  <main class="showcase">
+    <aside class="design-notes">
+      <p class="eyebrow">A QUIET PLACE TO THINK</p>
+      <h1>让思考，<br>自然发生。</h1>
+      <p class="design-intro">一个安静、温暖的双端工作台。让问题、灵感与答案，都拥有恰好的空间。</p>
+      <div class="palette" aria-label="设计色板"><span class="swatch ink"></span><span class="swatch green"></span><span class="swatch sage"></span><span class="swatch paper"></span><span class="palette-label">墨黑 / 陶橙 / 奶油</span></div>
+      <div class="note-rule"></div>
+      <p class="note-label">浏览原型</p>
+      <nav class="screen-shortcuts">
+        <button class="active" type="button" data-go="chat"><span>01</span>会话工作台<svg><use href="#i-chevron-right"/></svg></button>
+        <button type="button" data-go="tools"><span>02</span>工具与资料<svg><use href="#i-chevron-right"/></svg></button>
+        <button type="button" data-go="study"><span>03</span>学习空间<svg><use href="#i-chevron-right"/></svg></button>
+        <button type="button" data-go="studio"><span>04</span>创作中心<svg><use href="#i-chevron-right"/></svg></button>
+        <button type="button" data-go="settings"><span>05</span>设置<svg><use href="#i-chevron-right"/></svg></button>
+      </nav>
+      <p class="design-footnote"><span></span>可交互原型 · 内联 SVG · 离线可用</p>
     </aside>
 
-    <div class="phones">
-      <div class="device" id="device">
-        <div class="device-bezel">
-          <div class="status-bar">
-            <span class="status-time">9:41</span>
-            <span class="status-island"></span>
-            <span class="status-sys">
-              <span class="material-symbols-outlined">signal_cellular_alt</span>
-              <span class="material-symbols-outlined">wifi</span>
-              <span class="battery"></span>
-            </span>
-          </div>
+    <section class="preview-area" aria-label="应用界面预览">
+      <div class="device is-desktop" id="device">
+        <div class="desktop-chrome">
+          <div class="window-dots"><i></i><i></i><i></i></div>
+          <span>Expert Chat</span>
+          <span class="workspace-label"><i></i>本地工作区</span>
+        </div>
+        <div class="mobile-status">
+          <strong>9:41</strong><span class="status-island"></span>
+          <span class="status-icons"><i class="signal"></i><i class="wifi"></i><i class="battery"></i></span>
+        </div>
 
-          <div class="app" id="app">
-            <!-- 故事会话 -->
-            <section class="screen active" data-screen="chat" data-hint="会话主屏 · 故事模式">
-              <header class="topbar">
-                <button type="button" class="icon-btn" data-go="list" aria-label="会话列表">
-                  <span class="material-symbols-outlined">menu</span>
-                </button>
-                <div class="topbar-mid">
-                  <div class="title-row">
-                    <img class="title-avatar" src="https://api.dicebear.com/9.x/lorelei/svg?seed=LinWan&backgroundColor=c8dde3&radius=50" alt="" width="28" height="28" />
-                    <span class="title">林晚</span>
-                  </div>
-                  <div class="subrow">
-                    <span class="chip story">
-                      <span class="material-symbols-outlined chip-ico">auto_stories</span>
-                      故事
-                    </span>
-                    <span class="muted">节拍 2/7</span>
-                    <button type="button" class="text-btn" data-go="plot">情节</button>
-                  </div>
-                </div>
-                <button type="button" class="icon-btn" data-go="overflow" aria-label="更多">
-                  <span class="material-symbols-outlined">more_horiz</span>
-                </button>
-              </header>
-
-              <div class="context-bar story">
-                <div class="context-left">
-                  <span class="material-symbols-outlined context-ico">timeline</span>
-                  <span>初遇后的试探</span>
-                </div>
-                <div class="context-actions">
-                  <button type="button" class="mini icon" aria-label="上一节拍">
-                    <span class="material-symbols-outlined">chevron_left</span>
-                  </button>
-                  <button type="button" class="mini primary">推进情节</button>
-                  <button type="button" class="mini icon" aria-label="下一节拍">
-                    <span class="material-symbols-outlined">chevron_right</span>
-                  </button>
-                </div>
-              </div>
-
-              <main class="messages">
-                <div class="day-sep">今天</div>
-                <div class="bubble user">
-                  <p>傍晚的书店只剩最后一盏灯。我把那本旧诗集推到她面前。</p>
-                </div>
-                <div class="msg-row assistant">
-                  <img class="msg-avatar" src="https://api.dicebear.com/9.x/lorelei/svg?seed=LinWan&backgroundColor=c8dde3&radius=50" alt="" />
-                  <div class="bubble assistant">
-                    <div class="bubble-meta">林晚</div>
-                    <p>她没有立刻接。指尖在封面烫金的标题上停了一秒，像在确认这是不是记忆里的那一本。</p>
-                    <p>「你怎么知道我想找它？」声音很轻，带着一点被看穿的防备。</p>
-                    <div class="bubble-footer">
-                      <span class="branch">
-                        <button type="button" class="branch-nav" aria-label="上一分支">
-                          <span class="material-symbols-outlined">chevron_left</span>
-                        </button>
-                        1 / 2
-                        <button type="button" class="branch-nav" aria-label="下一分支">
-                          <span class="material-symbols-outlined">chevron_right</span>
-                        </button>
-                      </span>
-                      <button type="button" class="msg-act" aria-label="复制">
-                        <span class="material-symbols-outlined">content_copy</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-                <div class="bubble user">
-                  <p>因为扉页里夹着同一张地铁票。</p>
-                </div>
-                <div class="msg-row assistant">
-                  <img class="msg-avatar" src="https://api.dicebear.com/9.x/lorelei/svg?seed=LinWan&backgroundColor=c8dde3&radius=50" alt="" />
-                  <div class="bubble assistant streaming">
-                    <div class="bubble-meta">林晚 · 生成中</div>
-                    <p>她的呼吸微微一滞<span class="caret"></span></p>
-                  </div>
-                </div>
-              </main>
-
-              <footer class="composer">
-                <div class="tools-scroll">
-                  <button type="button" class="tool icon" aria-label="附件">
-                    <span class="material-symbols-outlined">attach_file</span>
-                  </button>
-                  <button type="button" class="tool on">
-                    <span class="material-symbols-outlined">psychology</span>
-                    深度思考
-                  </button>
-                  <button type="button" class="tool">
-                    <span class="material-symbols-outlined">travel_explore</span>
-                    联网
-                  </button>
-                </div>
-                <div class="input-row">
-                  <div class="fake-input">续写她的反应，或输入旁白…</div>
-                  <button type="button" class="send" aria-label="发送">
-                    <span class="material-symbols-outlined">arrow_upward</span>
-                  </button>
-                </div>
-              </footer>
-            </section>
-
-            <!-- 会话列表 -->
-            <section class="screen" data-screen="list" data-hint="会话列表 · 模式筛选">
-              <header class="topbar">
-                <button type="button" class="icon-btn" data-go="chat" aria-label="返回">
-                  <span class="material-symbols-outlined">arrow_back</span>
-                </button>
-                <div class="topbar-mid">
-                  <div class="title-row"><span class="title">会话</span></div>
-                </div>
-                <button type="button" class="icon-btn accent" data-go="new-menu" aria-label="新建">
-                  <span class="material-symbols-outlined">add</span>
-                </button>
-              </header>
-              <div class="list-filters">
-                <button type="button" class="chip on">全部</button>
-                <button type="button" class="chip">对话</button>
-                <button type="button" class="chip">故事</button>
-                <button type="button" class="chip">乱斗</button>
-              </div>
-              <div class="search-box">
-                <span class="material-symbols-outlined">search</span>
-                <span>搜索标题或正文</span>
-              </div>
-              <main class="list-body">
-                <button type="button" class="convo-item" data-go="chat">
-                  <span class="mode-badge story">
-                    <span class="material-symbols-outlined">auto_stories</span>
-                  </span>
-                  <span class="convo-text">
-                    <span class="convo-title">林晚 · 旧书店</span>
-                    <span class="convo-preview">她的呼吸微微一滞……</span>
-                  </span>
-                  <span class="convo-meta">
-                    <span class="convo-time">2 分钟</span>
-                    <img class="convo-face" src="https://api.dicebear.com/9.x/lorelei/svg?seed=LinWan&backgroundColor=c8dde3&radius=50" alt="" />
-                  </span>
-                </button>
-                <button type="button" class="convo-item" data-go="chat-plain">
-                  <span class="mode-badge chat">
-                    <span class="material-symbols-outlined">chat_bubble</span>
-                  </span>
-                  <span class="convo-text">
-                    <span class="convo-title">比较模型定价</span>
-                    <span class="convo-preview">根据检索，DeepSeek…</span>
-                  </span>
-                  <span class="convo-meta">
-                    <span class="convo-time">1 小时</span>
-                  </span>
-                </button>
-                <button type="button" class="convo-item" data-go="ensemble">
-                  <span class="mode-badge ensemble">
-                    <span class="material-symbols-outlined">groups</span>
-                  </span>
-                  <span class="convo-text">
-                    <span class="convo-title">咖啡馆大乱斗</span>
-                    <span class="convo-preview">阿哲：你又迟到了…</span>
-                  </span>
-                  <span class="convo-meta">
-                    <span class="convo-time">昨天</span>
-                    <span class="face-stack">
-                      <img src="https://api.dicebear.com/9.x/lorelei/svg?seed=AZhe&backgroundColor=e8d5c4&radius=50" alt="" />
-                      <img src="https://api.dicebear.com/9.x/lorelei/svg?seed=LinWan&backgroundColor=c8dde3&radius=50" alt="" />
-                    </span>
-                  </span>
-                </button>
-              </main>
-            </section>
-
-            <!-- 普通对话 -->
-            <section class="screen" data-screen="chat-plain" data-hint="普通对话主屏">
-              <header class="topbar">
-                <button type="button" class="icon-btn" data-go="list" aria-label="会话列表">
-                  <span class="material-symbols-outlined">menu</span>
-                </button>
-                <div class="topbar-mid">
-                  <div class="title-row">
-                    <span class="mode-dot chat"></span>
-                    <span class="title">比较模型定价</span>
-                  </div>
-                </div>
-                <button type="button" class="icon-btn" data-go="overflow" aria-label="更多">
-                  <span class="material-symbols-outlined">more_horiz</span>
-                </button>
-              </header>
-              <main class="messages">
-                <div class="bubble user">
-                  <p>比较 DeepSeek V3 和 GPT-4o 的定价与上下文长度。</p>
-                </div>
-                <div class="msg-row assistant">
-                  <div class="msg-avatar system">
-                    <span class="material-symbols-outlined">auto_awesome</span>
-                  </div>
-                  <div class="bubble assistant">
-                    <div class="bubble-meta">助手</div>
-                    <p>根据联网结果，两边在定价与上下文窗口上差异明显……</p>
-                    <div class="cite-row">
-                      <span class="cite">[1] 官方文档</span>
-                      <span class="cite">[2] 第三方评测</span>
-                    </div>
-                  </div>
-                </div>
-              </main>
-              <footer class="composer">
-                <div class="tools-scroll">
-                  <button type="button" class="tool icon" aria-label="附件">
-                    <span class="material-symbols-outlined">attach_file</span>
-                  </button>
-                  <button type="button" class="tool">
-                    <span class="material-symbols-outlined">psychology</span>
-                    深度思考
-                  </button>
-                  <button type="button" class="tool on">
-                    <span class="material-symbols-outlined">travel_explore</span>
-                    联网
-                  </button>
-                </div>
-                <div class="input-row">
-                  <div class="fake-input">继续提问…</div>
-                  <button type="button" class="send" aria-label="发送">
-                    <span class="material-symbols-outlined">arrow_upward</span>
-                  </button>
-                </div>
-              </footer>
-            </section>
-
-            <!-- 大乱斗 -->
-            <section class="screen" data-screen="ensemble" data-hint="角色大乱斗主屏">
-              <header class="topbar">
-                <button type="button" class="icon-btn" data-go="list" aria-label="会话列表">
-                  <span class="material-symbols-outlined">menu</span>
-                </button>
-                <div class="topbar-mid">
-                  <div class="title-row">
-                    <span class="mode-dot ensemble"></span>
-                    <span class="title">咖啡馆大乱斗</span>
-                  </div>
-                  <div class="subrow">
-                    <span class="chip ensemble">
-                      <span class="material-symbols-outlined chip-ico">groups</span>
-                      乱斗
-                    </span>
-                    <span class="muted">3 人</span>
-                    <button type="button" class="text-btn" data-go="plot">情节</button>
-                  </div>
-                </div>
-                <button type="button" class="icon-btn" data-go="overflow" aria-label="更多">
-                  <span class="material-symbols-outlined">more_horiz</span>
-                </button>
-              </header>
-              <div class="context-bar ensemble">
-                <div class="context-left">
-                  <img class="next-face" src="https://api.dicebear.com/9.x/lorelei/svg?seed=AZhe&backgroundColor=e8d5c4&radius=50" alt="" />
-                  <span>下一位 · 阿哲</span>
-                </div>
-                <div class="context-actions">
-                  <button type="button" class="mini primary">下一角色</button>
-                  <button type="button" class="mini">自动 ×6</button>
-                </div>
-              </div>
-              <main class="messages">
-                <div class="msg-row assistant">
-                  <img class="msg-avatar" src="https://api.dicebear.com/9.x/lorelei/svg?seed=AZhe&backgroundColor=e8d5c4&radius=50" alt="" />
-                  <div class="bubble assistant">
-                    <div class="bubble-meta">阿哲</div>
-                    <p>你又迟到了。咖啡都凉了。</p>
-                  </div>
-                </div>
-                <div class="msg-row assistant">
-                  <img class="msg-avatar" src="https://api.dicebear.com/9.x/lorelei/svg?seed=LinWan&backgroundColor=c8dde3&radius=50" alt="" />
-                  <div class="bubble assistant alt">
-                    <div class="bubble-meta">林晚</div>
-                    <p>……他总是这样说，好像自己从不磨蹭。</p>
-                  </div>
-                </div>
-              </main>
-              <footer class="composer">
-                <div class="tools-scroll">
-                  <button type="button" class="tool icon" aria-label="附件">
-                    <span class="material-symbols-outlined">attach_file</span>
-                  </button>
-                  <button type="button" class="tool">
-                    <span class="material-symbols-outlined">psychology</span>
-                    深度思考
-                  </button>
-                </div>
-                <div class="input-row">
-                  <div class="fake-input">以用户身份插话…</div>
-                  <button type="button" class="send" aria-label="发送">
-                    <span class="material-symbols-outlined">arrow_upward</span>
-                  </button>
-                </div>
-              </footer>
-            </section>
-
-            <!-- 创作 -->
-            <section class="screen" data-screen="studio" data-hint="创作中心 · 角色库">
-              <header class="topbar single">
-                <div class="topbar-mid">
-                  <div class="title-row"><span class="title">创作</span></div>
-                </div>
-                <button type="button" class="icon-btn accent" aria-label="新建">
-                  <span class="material-symbols-outlined">add</span>
-                </button>
-              </header>
-              <div class="seg">
-                <button type="button" class="seg-item on">角色</button>
-                <button type="button" class="seg-item" data-go="world">世界书</button>
-              </div>
-              <main class="card-grid">
-                <button type="button" class="char-card" data-go="char-detail">
-                  <img class="portrait" src="https://api.dicebear.com/9.x/lorelei/svg?seed=LinWan&backgroundColor=c8dde3&radius=18" alt="林晚" width="56" height="56" />
-                  <div class="char-body">
-                    <div class="char-name">林晚</div>
-                    <div class="char-desc">安静的旧书店店员，观察力强。</div>
-                    <div class="char-tags">
-                      <span>故事</span><span>克制</span>
-                    </div>
-                  </div>
-                  <span class="material-symbols-outlined chev">chevron_right</span>
-                </button>
-                <button type="button" class="char-card">
-                  <img class="portrait" src="https://api.dicebear.com/9.x/lorelei/svg?seed=AZhe&backgroundColor=e8d5c4&radius=18" alt="阿哲" width="56" height="56" />
-                  <div class="char-body">
-                    <div class="char-name">阿哲</div>
-                    <div class="char-desc">嘴硬心软的程序员。</div>
-                    <div class="char-tags">
-                      <span>乱斗</span><span>吐槽</span>
-                    </div>
-                  </div>
-                  <span class="material-symbols-outlined chev">chevron_right</span>
-                </button>
-                <button type="button" class="char-card create">
-                  <span class="create-ico">
-                    <span class="material-symbols-outlined">person_add</span>
-                  </span>
-                  <div class="char-body">
-                    <div class="char-name">新建角色</div>
-                    <div class="char-desc">空白卡或 AI 辅助生成</div>
-                  </div>
-                </button>
-              </main>
-            </section>
-
-            <!-- 世界书 -->
-            <section class="screen" data-screen="world" data-hint="世界书库">
-              <header class="topbar">
-                <button type="button" class="icon-btn" data-go="studio" aria-label="返回">
-                  <span class="material-symbols-outlined">arrow_back</span>
-                </button>
-                <div class="topbar-mid">
-                  <div class="title-row"><span class="title">世界书</span></div>
-                </div>
-                <button type="button" class="icon-btn accent" aria-label="新建">
-                  <span class="material-symbols-outlined">add</span>
-                </button>
-              </header>
-              <main class="list-body pad">
-                <article class="wi-item">
-                  <div class="wi-top">
-                    <div class="wi-title">旧城区书店街</div>
-                    <span class="pill">Always on</span>
-                  </div>
-                  <div class="wi-keys">
-                    <span>书店</span><span>雨夜</span><span>地铁票</span>
-                  </div>
-                </article>
-                <article class="wi-item">
-                  <div class="wi-top">
-                    <div class="wi-title">林晚的过往</div>
-                  </div>
-                  <div class="wi-keys">
-                    <span>诗集</span><span>失踪</span><span>线索</span>
-                  </div>
-                </article>
-              </main>
-            </section>
-
-            <!-- 角色详情 -->
-            <section class="screen" data-screen="char-detail" data-hint="角色详情 · 开始故事">
-              <header class="topbar">
-                <button type="button" class="icon-btn" data-go="studio" aria-label="返回">
-                  <span class="material-symbols-outlined">arrow_back</span>
-                </button>
-                <div class="topbar-mid">
-                  <div class="title-row"><span class="title">角色</span></div>
-                </div>
-                <button type="button" class="text-btn">编辑</button>
-              </header>
-              <main class="detail">
-                <div class="detail-hero">
-                  <img class="portrait xl" src="https://api.dicebear.com/9.x/lorelei/svg?seed=LinWan&backgroundColor=c8dde3&radius=24" alt="林晚" width="112" height="112" />
-                  <h2>林晚</h2>
-                  <p class="detail-sub">故事角色 · 已用于 2 个会话</p>
-                </div>
-                <section class="detail-block">
-                  <h3>性格</h3>
-                  <p>克制、观察力强，不善先开口。</p>
-                </section>
-                <section class="detail-block">
-                  <h3>场景</h3>
-                  <p>城南旧书店，傍晚只开一盏灯。</p>
-                </section>
-                <section class="detail-block">
-                  <h3>开场白</h3>
-                  <p>「……需要找什么书吗？」</p>
-                </section>
-                <button type="button" class="cta" data-go="chat">
-                  <span class="material-symbols-outlined">play_arrow</span>
-                  开始故事
-                </button>
-                <button type="button" class="cta ghost" data-go="ensemble">加入大乱斗</button>
-              </main>
-            </section>
-
-            <!-- 我的 -->
-            <section class="screen" data-screen="me" data-hint="我的 · 连接与外观">
-              <header class="topbar single">
-                <div class="topbar-mid">
-                  <div class="title-row"><span class="title">我的</span></div>
-                </div>
-              </header>
-              <main class="settings">
-                <button type="button" class="settings-card" data-go="provider">
-                  <div class="provider-mark">DS</div>
-                  <div class="grow">
-                    <div class="s-title">DeepSeek</div>
-                    <div class="s-sub">deepseek-chat · Key 已配置</div>
-                  </div>
-                  <span class="material-symbols-outlined chev">chevron_right</span>
-                </button>
-                <button type="button" class="settings-row" data-go="search-settings">
-                  <span class="row-left">
-                    <span class="material-symbols-outlined row-ico">travel_explore</span>
-                    联网搜索
-                  </span>
-                  <span class="row-right">
-                    Tavily
-                    <span class="material-symbols-outlined chev">chevron_right</span>
-                  </span>
-                </button>
-
-                <div class="settings-section">外观</div>
-                <div class="settings-row static">
-                  <span>主题</span>
-                  <span class="seg mini-seg">
-                    <span class="seg-item">浅</span>
-                    <span class="seg-item on">跟随</span>
-                    <span class="seg-item">深</span>
-                  </span>
-                </div>
-                <div class="settings-row static">
-                  <span>文字大小</span>
-                  <span class="seg mini-seg">
-                    <span class="seg-item">小</span>
-                    <span class="seg-item on">中</span>
-                    <span class="seg-item">大</span>
-                  </span>
-                </div>
-                <div class="settings-row static">
-                  <span>界面密度</span>
-                  <span class="seg mini-seg">
-                    <span class="seg-item on">舒适</span>
-                    <span class="seg-item">紧凑</span>
-                  </span>
-                </div>
-                <div class="settings-row static">
-                  <span>消息样式</span>
-                  <span class="seg mini-seg">
-                    <span class="seg-item on">气泡</span>
-                    <span class="seg-item">文档</span>
-                  </span>
-                </div>
-                <div class="settings-row static">
-                  <span>内容宽度</span>
-                  <span class="s-sub">平板 / 桌面生效</span>
-                </div>
-
-                <div class="settings-section">数据</div>
-                <div class="settings-row static muted-row">
-                  <span class="row-left">
-                    <span class="material-symbols-outlined row-ico">database</span>
-                    导出 / 备份
-                  </span>
-                  <span class="s-sub">预留</span>
-                </div>
-              </main>
-            </section>
-
-            <section class="screen" data-screen="provider" data-hint="Provider 配置">
-              <header class="topbar">
-                <button type="button" class="icon-btn" data-go="me" aria-label="返回">
-                  <span class="material-symbols-outlined">arrow_back</span>
-                </button>
-                <div class="topbar-mid">
-                  <div class="title-row"><span class="title">模型与密钥</span></div>
-                </div>
-              </header>
-              <main class="settings pad">
-                <label class="field"><span>当前配置</span><div class="field-box">DeepSeek</div></label>
-                <label class="field"><span>Base URL</span><div class="field-box mono">https://api.deepseek.com</div></label>
-                <label class="field"><span>API Key</span><div class="field-box mono">••••••••••••••••</div></label>
-                <label class="field"><span>默认模型</span><div class="field-box mono">deepseek-chat</div></label>
-                <p class="hint">阶段 1 将复用现有 Settings 表单逻辑。</p>
-              </main>
-            </section>
-
-            <section class="screen" data-screen="search-settings" data-hint="搜索后端设置">
-              <header class="topbar">
-                <button type="button" class="icon-btn" data-go="me" aria-label="返回">
-                  <span class="material-symbols-outlined">arrow_back</span>
-                </button>
-                <div class="topbar-mid">
-                  <div class="title-row"><span class="title">联网搜索</span></div>
-                </div>
-              </header>
-              <main class="settings pad">
-                <label class="field"><span>后端</span><div class="field-box">Tavily · advanced</div></label>
-                <label class="field"><span>API Key</span><div class="field-box mono">••••••••••••</div></label>
-                <p class="hint">推荐配置 Tavily / 博查；DDG 为尽力而为的免费选项。</p>
-              </main>
-            </section>
-
-            <nav class="tabbar" id="tabbar">
-              <button type="button" class="tab on" data-tab="chat" data-go="chat">
-                <span class="material-symbols-outlined">forum</span>
-                <span>会话</span>
-              </button>
-              <button type="button" class="tab" data-tab="studio" data-go="studio">
-                <span class="material-symbols-outlined">menu_book</span>
-                <span>创作</span>
-              </button>
-              <button type="button" class="tab" data-tab="me" data-go="me">
-                <span class="material-symbols-outlined">person</span>
-                <span>我的</span>
-              </button>
+        <div class="app-shell">
+          <aside class="sidebar" id="sidebar">
+            <div class="sidebar-brand"><span class="app-mark"><svg><use href="#i-logo"/></svg></span><span>Expert Chat</span><button class="icon-button sidebar-close" type="button" data-close-sidebar aria-label="关闭侧栏"><svg><use href="#i-x"/></svg></button></div>
+            <button class="new-chat" type="button" data-open-modal="new-chat"><svg><use href="#i-plus"/></svg><span>新建会话</span><kbd>⌘ N</kbd></button>
+            <button class="sidebar-search" type="button" data-open-modal="search"><svg><use href="#i-search"/></svg><span>搜索会话</span><kbd>⌘ K</kbd></button>
+            <nav class="primary-nav" aria-label="主导航">
+              <button class="active" type="button" data-go="chat"><svg><use href="#i-chat"/></svg><span>会话</span></button>
+              <button type="button" data-go="tools"><svg><use href="#i-tools"/></svg><span>工具</span></button>
+              <button type="button" data-go="settings"><svg><use href="#i-settings"/></svg><span>设置</span></button>
             </nav>
+            <div class="history-heading"><span>最近会话</span><button type="button" aria-label="更多会话"><svg><use href="#i-more"/></svg></button></div>
+            <div class="history-list">
+              <button class="active" type="button" data-go="chat" data-title="用户反馈分析"><span class="history-dot"></span><span>用户反馈分析</span><time>刚刚</time></button>
+              <button type="button" data-go="chat" data-title="产品发布计划"><span>产品发布计划</span><time>昨天</time></button>
+              <button type="button" data-go="chat" data-title="林晚 · 旧书店"><span>林晚 · 旧书店</span><time>周二</time></button>
+              <button type="button" data-go="chat" data-title="DeepSeek 接入问题"><span>DeepSeek 接入问题</span><time>周一</time></button>
+              <button type="button" data-go="chat" data-title="东京旅行攻略"><span>东京旅行攻略</span><time>5/12</time></button>
+            </div>
+            <button class="resource-link" type="button" data-go="tools"><svg><use href="#i-folder"/></svg><span>资料与项目</span><svg class="end-icon"><use href="#i-chevron-right"/></svg></button>
+            <div class="sidebar-footer">
+              <div class="model-avatar">DS</div><div><strong>DeepSeek</strong><span><i></i>已连接 · deepseek-chat</span></div><button class="icon-button" type="button" data-go="settings" aria-label="模型设置"><svg><use href="#i-settings"/></svg></button>
+            </div>
+          </aside>
+          <button class="sidebar-scrim" type="button" data-close-sidebar aria-label="关闭侧栏"></button>
 
-            <!-- Overlays -->
-            <div class="overlay" id="plot-sheet" hidden>
-              <button type="button" class="scrim" data-close="plot-sheet" aria-label="关闭"></button>
-              <div class="sheet">
-                <div class="sheet-handle"></div>
-                <div class="sheet-head">
-                  <h2>情节与设定</h2>
-                  <span class="save-dot">已自动保存</span>
-                </div>
-                <label class="field">
-                  <span>大纲</span>
-                  <div class="field-box tall beats">
-                    <div>1. 相遇</div>
-                    <div class="current">2. 冲突 <em>当前</em></div>
-                    <div>3. 旧诗集的秘密</div>
-                    <div>4. …</div>
+          <main class="app-main">
+            <section class="screen active" data-screen="chat">
+              <header class="app-header chat-header">
+                <div class="header-leading"><button class="icon-button mobile-menu" type="button" data-open-sidebar aria-label="打开侧栏"><svg><use href="#i-panel"/></svg></button><div><h2 id="conversationTitle">用户反馈分析</h2><p><span class="online-dot"></span>DeepSeek · 自动保存</p></div></div>
+                <div class="header-actions"><button class="icon-button" type="button" data-open-modal="search" aria-label="搜索当前会话"><svg><use href="#i-search"/></svg></button><button class="icon-button" id="detailsToggle" type="button" aria-label="会话信息" title="会话信息"><svg><use href="#i-info"/></svg></button><button class="icon-button" type="button" data-open-modal="conversation-menu" aria-label="更多操作"><svg><use href="#i-more"/></svg></button></div>
+              </header>
+
+              <div class="chat-body">
+                <div class="chat-scroll" id="chatScroll">
+                  <div class="conversation" id="conversation">
+                    <div class="date-separator"><span>今天 14:32</span></div>
+                    <article class="message user-message">
+                      <div class="user-content">
+                        <div class="attachment"><span class="file-icon"><svg><use href="#i-file"/></svg></span><span><strong>用户访谈纪要.docx</strong><small>36 条反馈 · 24 KB</small></span><svg class="attachment-check"><use href="#i-check"/></svg></div>
+                        <p>帮我整理这份用户访谈，找出最值得优先改进的三个问题，并给出具体建议。</p>
+                      </div>
+                    </article>
+                    <article class="message assistant-message">
+                      <div class="assistant-avatar"><svg><use href="#i-logo"/></svg></div>
+                      <div class="assistant-content">
+                        <div class="assistant-meta"><strong>Expert</strong><span>DeepSeek</span></div>
+                        <div class="reply-process">
+                          <button class="reasoning-row" type="button" data-expand="reasoning" aria-expanded="false"><span class="reasoning-check"><svg><use href="#i-brain"/></svg></span><span>已思考并整理回答</span><span class="reasoning-time">用时 12 秒</span><svg class="chevron"><use href="#i-chevron-down"/></svg></button>
+                          <div class="reasoning-detail" id="reasoning" hidden>
+                            <div class="process-step thinking-step"><span class="process-dot"></span><div><p>先通读访谈，将相近的问题合并，再按影响范围和解决成本排序。</p><p>新用户的困扰主要集中在首次使用，因此会优先比较首屏引导与历史搜索，而不是增加更多功能。</p></div></div>
+                            <button class="process-step search-step" type="button" data-open-search><span class="process-icon"><svg><use href="#i-search"/></svg></span><span>搜索到 8 个网页</span><span class="site-stack"><i>UX</i><i>M</i><i>N</i></span><svg class="end-icon"><use href="#i-chevron-right"/></svg></button>
+                            <div class="process-step browse-step"><span class="process-icon"><svg><use href="#i-globe"/></svg></span><div><span>已阅读 3 个页面</span><button type="button" data-open-search>首次使用体验研究</button><button type="button" data-open-search>搜索可用性原则</button></div></div>
+                            <div class="process-step find-step"><span class="process-icon"><svg><use href="#i-layers"/></svg></span><div><span>归纳关键主题</span><p><i><svg><use href="#i-check"/></svg>首次提问</i><i><svg><use href="#i-check"/></svg>生成控制</i><i><svg><use href="#i-check"/></svg>历史找回</i></p></div></div>
+                          </div>
+                        </div>
+                        <div class="answer-prose">
+                          <p>我把 36 条反馈按「影响范围」和「解决成本」做了归类。建议先处理下面三件事：</p>
+                          <section class="insight"><span>01</span><div><h3>让第一次提问更简单</h3><p>11 位新用户提到，面对完整工具栏时不知道从何开始。首屏只保留输入框和一个常用入口，其余能力收进工具托盘。</p><button type="button">查看相关反馈 <span>11</span><svg><use href="#i-chevron-right"/></svg></button></div></section>
+                          <section class="insight"><span>02</span><div><h3>让生成过程更可控</h3><p>长回答生成时，用户最在意能否随时停止和修改要求。建议把停止按钮固定在输入区，并保留上一条草稿。</p></div></section>
+                          <section class="insight"><span>03</span><div><h3>让历史内容更容易找回</h3><p>搜索不仅需要匹配标题，也要覆盖正文和附件。桌面端可以提供结果预览，手机端则直接定位到对应消息。</p></div></section>
+                          <div class="summary-note"><svg><use href="#i-logo"/></svg><p>如果只做一个版本，优先完成「首屏减负 + 全文搜索」，它们覆盖了超过一半的负面反馈。</p></div>
+                        </div>
+                        <button class="sources-summary" type="button" data-open-search><span class="site-stack"><i>UX</i><i>M</i><i>N</i></span><span>已参考 8 个网页</span><svg><use href="#i-chevron-right"/></svg></button>
+                        <div class="message-actions"><button type="button" data-copy="回答已复制"><svg><use href="#i-copy"/></svg><span>复制</span></button><button type="button" data-toast="正在基于当前要求重新生成"><svg><use href="#i-refresh"/></svg><span>重新生成</span></button><button type="button" data-toast="已导出为 Markdown"><svg><use href="#i-share"/></svg><span>导出</span></button></div>
+                      </div>
+                    </article>
                   </div>
-                </label>
-                <label class="field">
-                  <span>导演指令</span>
-                  <div class="field-box">保持克制，不要一次摊牌。</div>
-                </label>
-                <div class="field">
-                  <span>世界书 · 已选 2</span>
-                  <div class="field-box linkish-box">旧城区书店街 · 林晚的过往</div>
                 </div>
-                <div class="sheet-footer">
-                  <button type="button" class="mini" data-close="plot-sheet">关闭</button>
-                  <button type="button" class="mini primary" data-close="plot-sheet">完成</button>
+
+                <aside class="context-panel" id="contextPanel" aria-label="会话信息">
+                  <div class="panel-heading"><h3>会话信息</h3><button class="icon-button" type="button" id="detailsClose" aria-label="关闭会话信息"><svg><use href="#i-x"/></svg></button></div>
+                  <div class="context-section"><span class="context-label">当前模型</span><div class="context-model"><span class="model-avatar">DS</span><div><strong>deepseek-chat</strong><small>DeepSeek 官方</small></div></div></div>
+                  <div class="context-section"><div class="context-label-row"><span class="context-label">上下文</span><span>32%</span></div><div class="progress-track"><i style="width:32%"></i></div><p>41.2k / 128k tokens</p></div>
+                  <div class="context-section"><span class="context-label">本会话能力</span><div class="context-capability"><svg><use href="#i-brain"/></svg><span>深度思考</span><strong id="contextThinking">标准</strong></div><div class="context-capability"><svg><use href="#i-globe"/></svg><span>智能搜索</span><strong id="contextSearch">自动</strong></div></div>
+                  <div class="context-section"><span class="context-label">附件 · 1</span><button class="context-file" type="button"><svg><use href="#i-file"/></svg><span>用户访谈纪要.docx</span><svg><use href="#i-chevron-right"/></svg></button></div>
+                  <button class="outline-button" type="button" data-toast="已生成会话大纲"><svg><use href="#i-layers"/></svg>查看会话大纲</button>
+                </aside>
+
+                <aside class="search-panel" id="searchPanel" aria-label="搜索结果" hidden>
+                  <div class="panel-heading"><div><span class="eyebrow">SMART SEARCH</span><h3>搜索结果 <span>8</span></h3></div><button class="icon-button" type="button" id="searchClose" aria-label="关闭搜索结果"><svg><use href="#i-x"/></svg></button></div>
+                  <div class="search-query"><svg><use href="#i-search"/></svg><span>新用户 首次使用体验 研究</span></div>
+                  <div class="source-list">
+                    <a href="https://www.nngroup.com/articles/first-time-user-experience/" target="_blank" rel="noreferrer" class="source-card"><div><span class="source-site">N</span><span>Nielsen Norman Group</span><time>2026/04/18</time></div><h4>Designing for a user's first session</h4><p>Reduce early choices and let the primary task remain visible throughout the first session.</p><span class="source-index">01</span></a>
+                    <a href="https://www.nngroup.com/articles/search-visible-and-simple/" target="_blank" rel="noreferrer" class="source-card"><div><span class="source-site">N</span><span>Nielsen Norman Group</span><time>2026/03/26</time></div><h4>Search: visible and simple</h4><p>Search should be easy to find, and results should help people recognize the right destination.</p><span class="source-index">02</span></a>
+                    <a href="https://www.material.io/design/communication/onboarding.html" target="_blank" rel="noreferrer" class="source-card"><div><span class="source-site material">M</span><span>Material Design</span><time>2026/02/12</time></div><h4>Onboarding patterns and best practices</h4><p>Use just-in-time guidance instead of presenting every capability before the first task.</p><span class="source-index">03</span></a>
+                    <a href="https://www.interaction-design.org/literature/topics/user-experience" target="_blank" rel="noreferrer" class="source-card"><div><span class="source-site ux">UX</span><span>Interaction Design Foundation</span></div><h4>What makes a calm user experience?</h4><p>Visual hierarchy and progressive disclosure help people focus on the task at hand.</p><span class="source-index">04</span></a>
+                  </div>
+                  <button class="outline-button view-all-sources" type="button" data-toast="已显示全部 8 个来源">查看全部 8 个来源<svg><use href="#i-chevron-right"/></svg></button>
+                </aside>
+              </div>
+
+              <div class="composer-area">
+                <div class="composer">
+                  <section class="composer-popover thinking-popover" id="thinkingPopover" aria-label="深度思考设置" hidden>
+                    <div class="popover-heading"><span class="popover-icon"><svg><use href="#i-brain"/></svg></span><div><strong>深度思考</strong><p>在回答前分析、比较并检查思路</p></div><button class="switch on" id="thinkingSwitch" type="button" role="switch" aria-checked="true" aria-label="深度思考"><span></span></button></div>
+                    <div class="effort-label"><span>思考强度</span><small id="thinkingDescription">平衡速度与推理质量</small></div>
+                    <div class="effort-options" role="group" aria-label="思考强度"><button type="button" data-thinking-effort="low"><span>轻量</span><small>快速梳理</small></button><button class="active" type="button" data-thinking-effort="standard"><span>标准</span><small>日常推荐</small></button><button type="button" data-thinking-effort="deep"><span>深入</span><small>复杂问题</small></button></div>
+                    <p class="popover-note"><svg><use href="#i-info"/></svg>更高强度会使用更多时间与模型额度</p>
+                  </section>
+                  <section class="composer-popover search-popover" id="searchPopover" aria-label="智能搜索设置" hidden>
+                    <div class="popover-heading"><span class="popover-icon"><svg><use href="#i-globe"/></svg></span><div><strong>智能搜索</strong><p>检索网页，并在回答中标注来源</p></div></div>
+                    <div class="search-modes" role="group" aria-label="搜索模式"><button class="active" type="button" data-search-mode="auto"><span><strong>自动</strong><small>模型判断何时需要搜索</small></span><svg><use href="#i-check"/></svg></button><button type="button" data-search-mode="quick"><span><strong>快速搜索</strong><small>一次检索，更快获得答案</small></span><svg><use href="#i-check"/></svg></button><button type="button" data-search-mode="deep"><span><strong>深入检索</strong><small>多轮搜索、阅读网页并交叉验证</small></span><svg><use href="#i-check"/></svg></button><button type="button" data-search-mode="off"><span><strong>关闭搜索</strong><small>仅使用模型与当前附件</small></span><svg><use href="#i-check"/></svg></button></div>
+                  </section>
+                  <div class="composer-input-row"><textarea id="messageInput" rows="1" aria-label="消息" placeholder="继续提问，或输入新的要求…"></textarea><button class="icon-button mic-button" type="button" data-toast="语音输入已就绪" aria-label="语音输入"><svg><use href="#i-mic"/></svg></button></div>
+                  <div class="composer-bottom"><div class="composer-tools"><button class="icon-button attach-button" type="button" data-toast="选择文档、图片或资料库内容" aria-label="添加附件"><svg><use href="#i-plus"/></svg></button><button class="tool-button selected" id="thinkingTool" type="button" data-popover="thinking" aria-expanded="false"><svg><use href="#i-brain"/></svg><span>思考</span><em id="thinkingButtonLabel">标准</em><svg class="tool-chevron"><use href="#i-chevron-down"/></svg></button><button class="tool-button selected" id="searchTool" type="button" data-popover="search" aria-expanded="false"><svg><use href="#i-globe"/></svg><span>搜索</span><em id="searchButtonLabel">自动</em><svg class="tool-chevron"><use href="#i-chevron-down"/></svg></button><button class="tool-button more-tool" type="button" data-toast="图片、文档编辑与 MCP 工具"><svg><use href="#i-tools"/></svg><span>更多</span></button></div><div class="send-group"><span class="model-caption">deepseek-chat<svg><use href="#i-chevron-down"/></svg></span><button class="send-button" id="sendButton" type="button" aria-label="发送消息"><svg><use href="#i-arrow-up"/></svg></button></div></div>
                 </div>
+                <p class="composer-hint">内容由 AI 生成，请注意甄别 <span>Enter 发送 · Shift + Enter 换行</span></p>
               </div>
-            </div>
+            </section>
 
-            <div class="overlay" id="new-menu" hidden>
-              <button type="button" class="scrim" data-close="new-menu" aria-label="关闭"></button>
-              <div class="action-sheet">
-                <button type="button" data-go="chat-plain" data-close="new-menu">
-                  <span class="material-symbols-outlined">chat_bubble</span>
-                  <span>
-                    <strong>普通对话</strong>
-                    <small>多模型聊天</small>
-                  </span>
-                </button>
-                <button type="button" data-go="studio" data-close="new-menu">
-                  <span class="material-symbols-outlined">auto_stories</span>
-                  <span>
-                    <strong>角色故事</strong>
-                    <small>从角色卡开聊</small>
-                  </span>
-                </button>
-                <button type="button" data-go="ensemble" data-close="new-menu">
-                  <span class="material-symbols-outlined">groups</span>
-                  <span>
-                    <strong>角色大乱斗</strong>
-                    <small>多角色同台</small>
-                  </span>
-                </button>
-                <button type="button" class="cancel" data-close="new-menu">取消</button>
-              </div>
-            </div>
+            <section class="screen" data-screen="tools">
+              <header class="app-header"><div class="header-leading"><div><h2>工具</h2><p>按需开启，让工作台保持简单</p></div></div></header>
+              <div class="page-scroll"><div class="page-container tools-page">
+                <div class="page-intro"><span class="eyebrow">YOUR WORKSPACE</span><h3>需要时，恰到好处。</h3><p>关闭功能只会隐藏入口，已有数据仍保存在本机。</p></div>
+                <div class="section-title"><h4>工作空间</h4><span>3 项已启用</span></div>
+                <div class="feature-list">
+                  <article class="feature-item"><span class="feature-icon sage"><svg><use href="#i-study"/></svg></span><div class="feature-copy"><h4>学习模式</h4><p>导师、课程、刷题与间隔复习</p><button type="button" data-go="study">进入学习空间<svg><use href="#i-chevron-right"/></svg></button></div><button class="switch on" type="button" role="switch" aria-checked="true" aria-label="学习模式" data-feature="学习模式"><span></span></button></article>
+                  <article class="feature-item"><span class="feature-icon sand"><svg><use href="#i-book"/></svg></span><div class="feature-copy"><h4>创作模式</h4><p>角色卡、世界书与多角色故事</p><button type="button" data-go="studio">进入创作中心<svg><use href="#i-chevron-right"/></svg></button></div><button class="switch on" type="button" role="switch" aria-checked="true" aria-label="创作模式" data-feature="创作模式"><span></span></button></article>
+                  <article class="feature-item"><span class="feature-icon slate"><svg><use href="#i-terminal"/></svg></span><div class="feature-copy"><h4>科研模式 <em>实验性</em></h4><p>连接 SSH，在远端终端中持续工作</p><button type="button" data-go="terminal">进入科研终端<svg><use href="#i-chevron-right"/></svg></button></div><button class="switch on" type="button" role="switch" aria-checked="true" aria-label="科研模式" data-feature="科研模式"><span></span></button></article>
+                </div>
+                <div class="section-title resource-title"><h4>资料与记录</h4></div>
+                <div class="resource-grid">
+                  <button type="button" data-toast="已打开项目资料"><svg><use href="#i-folder"/></svg><span><strong>项目资料</strong><small>文档、素材与项目文件</small></span><svg class="end-icon"><use href="#i-chevron-right"/></svg></button>
+                  <button type="button" data-toast="已打开素材库"><svg><use href="#i-image"/></svg><span><strong>素材库</strong><small>集中管理图片与附件</small></span><svg class="end-icon"><use href="#i-chevron-right"/></svg></button>
+                  <button type="button" data-toast="已打开生成记录"><svg><use href="#i-clock"/></svg><span><strong>生成记录</strong><small>查看和比较历史结果</small></span><svg class="end-icon"><use href="#i-chevron-right"/></svg></button>
+                </div>
+              </div></div>
+            </section>
 
-            <div class="overlay" id="overflow" hidden>
-              <button type="button" class="scrim" data-close="overflow" aria-label="关闭"></button>
-              <div class="action-sheet">
-                <button type="button" data-close="overflow">
-                  <span class="material-symbols-outlined">ios_share</span>
-                  <span><strong>导出 Markdown</strong></span>
-                </button>
-                <button type="button" data-close="overflow">
-                  <span class="material-symbols-outlined">drive_file_rename_outline</span>
-                  <span><strong>重命名</strong></span>
-                </button>
-                <button type="button" class="danger" data-close="overflow">
-                  <span class="material-symbols-outlined">delete</span>
-                  <span><strong>删除会话</strong></span>
-                </button>
-                <button type="button" class="cancel" data-close="overflow">取消</button>
-              </div>
-            </div>
+            <section class="screen" data-screen="study">
+              <header class="app-header"><div class="header-leading"><button class="icon-button back-button" type="button" data-go="tools" aria-label="返回工具"><svg><use href="#i-arrow-left"/></svg></button><div><h2>学习空间</h2><p>把一个问题，变成真正的理解</p></div></div><div class="header-actions"><button class="icon-button" type="button" data-toast="学习记录"><svg><use href="#i-clock"/></svg></button></div></header>
+              <div class="page-scroll"><div class="page-container study-page">
+                <section class="study-hero"><div><span class="hero-kicker">今日学习</span><h3>先完成一次<br>轻松的复习。</h3><p>12 张卡片已到复习时间，大约需要 6 分钟。</p><button type="button" data-toast="复习会话已开始">开始复习<svg><use href="#i-arrow-up"/></svg></button></div><div class="study-progress"><svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="33"/><circle class="value" cx="40" cy="40" r="33"/></svg><div><strong>68%</strong><span>本周目标</span></div></div></section>
+                <div class="section-title"><h4>开始学习</h4><span>选择一种方式</span></div>
+                <div class="learning-grid">
+                  <button type="button" data-toast="创建导师会话"><span class="feature-icon sage"><svg><use href="#i-brain"/></svg></span><span><strong>导师</strong><small>讲清概念，随时追问</small></span><svg class="end-icon"><use href="#i-chevron-right"/></svg></button>
+                  <button type="button" data-toast="打开课程列表"><span class="feature-icon sand"><svg><use href="#i-book"/></svg></span><span><strong>课程</strong><small>沿知识路径逐步推进</small></span><svg class="end-icon"><use href="#i-chevron-right"/></svg></button>
+                  <button type="button" data-toast="创建一组练习"><span class="feature-icon slate"><svg><use href="#i-check"/></svg></span><span><strong>刷题</strong><small>用练习检查真实掌握</small></span><svg class="end-icon"><use href="#i-chevron-right"/></svg></button>
+                  <button type="button" data-toast="打开复习卡片"><span class="feature-icon rose"><svg><use href="#i-layers"/></svg></span><span><strong>复习</strong><small>巩固已经学过的内容</small></span><span class="count-badge">12</span></button>
+                </div>
+                <div class="section-title"><h4>学习资料库</h4><button type="button">全部管理<svg><use href="#i-chevron-right"/></svg></button></div>
+                <div class="library-strip"><button type="button"><svg><use href="#i-book"/></svg><span>我的课程</span><strong>4</strong></button><button type="button"><svg><use href="#i-layers"/></svg><span>复习卡片</span><strong>128</strong></button><button type="button"><svg><use href="#i-edit"/></svg><span>错题本</span><strong>7</strong></button></div>
+              </div></div>
+            </section>
+
+            <section class="screen" data-screen="studio">
+              <header class="app-header"><div class="header-leading"><button class="icon-button back-button" type="button" data-go="tools" aria-label="返回工具"><svg><use href="#i-arrow-left"/></svg></button><div><h2>创作中心</h2><p>让人物与世界，自然生长</p></div></div><div class="header-actions"><button class="icon-button" type="button" data-toast="导入或导出创作资料"><svg><use href="#i-more"/></svg></button></div></header>
+              <div class="studio-tabs" role="tablist"><button class="active" type="button" data-studio-tab="start">开始</button><button type="button" data-studio-tab="characters">角色</button><button type="button" data-studio-tab="world">世界书</button></div>
+              <div class="page-scroll"><div class="page-container studio-page">
+                <div class="studio-panel active" data-studio-panel="start">
+                  <div class="page-intro compact"><span class="eyebrow">STORY ATELIER</span><h3>从一个念头开始。</h3><p>设定方向，余下的交给想象力。</p></div>
+                  <div class="creation-paths"><button type="button" data-toast="新建导演故事"><span class="feature-icon sand"><svg><use href="#i-pen"/></svg></span><span><strong>导演故事</strong><small>设定角色、情节与叙事节奏，由你掌控故事方向。</small></span><svg class="end-icon"><use href="#i-chevron-right"/></svg></button><button type="button" data-toast="新建多角色故事"><span class="feature-icon sage"><svg><use href="#i-users"/></svg></span><span><strong>角色同台</strong><small>让多个角色在同一场景里互动，自然推进对话。</small></span><svg class="end-icon"><use href="#i-chevron-right"/></svg></button></div>
+                  <div class="section-title"><h4>继续创作</h4><span>2 个故事</span></div>
+                  <div class="work-list"><button type="button" data-go="chat"><span class="work-number">01</span><span><strong>林晚 · 旧书店</strong><small>第二幕 · 初遇后的试探</small></span><time>昨天</time><svg class="end-icon"><use href="#i-chevron-right"/></svg></button><button type="button" data-go="chat"><span class="work-number">02</span><span><strong>咖啡馆大乱斗</strong><small>3 位角色 · 自动轮次</small></span><time>周一</time><svg class="end-icon"><use href="#i-chevron-right"/></svg></button></div>
+                </div>
+                <div class="studio-panel" data-studio-panel="characters" hidden>
+                  <div class="panel-toolbar"><div><h3>角色库</h3><p>6 个角色，等待新的故事</p></div><button class="small-primary" type="button" data-toast="新建角色"><svg><use href="#i-plus"/></svg>新建角色</button></div>
+                  <div class="character-grid"><button type="button" data-toast="编辑林晚的角色卡"><span class="character-avatar green">晚</span><span><strong>林晚</strong><small>安静的旧书店店员，观察力强。</small><em>克制 · 故事</em></span><svg class="end-icon"><use href="#i-chevron-right"/></svg></button><button type="button" data-toast="编辑阿哲的角色卡"><span class="character-avatar brown">哲</span><span><strong>阿哲</strong><small>嘴硬心软的独立程序员。</small><em>吐槽 · 乱斗</em></span><svg class="end-icon"><use href="#i-chevron-right"/></svg></button><button type="button" data-toast="编辑沈舟的角色卡"><span class="character-avatar blue">舟</span><span><strong>沈舟</strong><small>理性而温和的建筑设计师。</small><em>理性 · 都市</em></span><svg class="end-icon"><use href="#i-chevron-right"/></svg></button></div>
+                </div>
+                <div class="studio-panel" data-studio-panel="world" hidden>
+                  <div class="panel-toolbar"><div><h3>世界书</h3><p>让设定在合适的时刻出现</p></div><button class="small-primary" type="button" data-toast="新建世界书条目"><svg><use href="#i-plus"/></svg>新建条目</button></div>
+                  <div class="world-list"><article><div><span class="world-icon"><svg><use href="#i-book"/></svg></span><h4>旧城区书店街</h4><span class="status-pill">始终启用</span></div><p>雨夜、旧书店与那张没有目的地的地铁票。</p><footer><span>书店</span><span>雨夜</span><span>地铁票</span></footer></article><article><div><span class="world-icon"><svg><use href="#i-book"/></svg></span><h4>林晚的过往</h4></div><p>关于一本旧诗集，和一段尚未被提起的往事。</p><footer><span>诗集</span><span>失踪</span><span>线索</span></footer></article></div>
+                </div>
+              </div></div>
+            </section>
+
+            <section class="screen" data-screen="terminal">
+              <header class="app-header"><div class="header-leading"><button class="icon-button back-button" type="button" data-go="tools" aria-label="返回工具"><svg><use href="#i-arrow-left"/></svg></button><div><h2>科研终端</h2><p><span class="online-dot"></span>已连接 research-node-01</p></div></div><div class="header-actions"><button class="outline-button compact-button" type="button" data-toast="连接配置"><svg><use href="#i-settings"/></svg><span>连接配置</span></button></div></header>
+              <div class="terminal-page"><div class="terminal-meta"><span><i></i>tmux · main</span><span>ubuntu@10.0.0.12</span></div><div class="terminal-window"><div class="terminal-title"><span>SSH / research-node-01</span><div><i></i><i></i><i></i></div></div><pre><span class="term-muted">Last login: Wed May 20 14:21:08 2026</span>
+<span class="term-green">ubuntu@research-node-01</span>:<span class="term-blue">~/workspace</span>$ tmux attach -t main
+<span class="term-muted">[main] session restored · 3 windows</span>
+<span class="term-green">ubuntu@research-node-01</span>:<span class="term-blue">~/workspace</span>$ python train.py --config baseline.yaml
+Loading dataset... <span class="term-green">done</span>
+Epoch 01/20 ━━━━━━━━━━━━╺━━━━━━━  62%  loss 0.184</pre><div class="terminal-input"><span>›</span><input aria-label="终端输入" placeholder="输入命令…"><button type="button" data-toast="命令已发送"><svg><use href="#i-arrow-up"/></svg></button></div></div><p class="terminal-note"><svg><use href="#i-info"/></svg>关闭窗口不会中断远端任务，可在下次连接时恢复 tmux 会话。</p></div>
+            </section>
+
+            <section class="screen" data-screen="settings">
+              <header class="app-header"><div class="header-leading"><div><h2>设置</h2><p>模型、能力与个性化体验</p></div></div></header>
+              <div class="settings-tabs" role="tablist"><button class="active" type="button" data-settings-tab="model">模型</button><button type="button" data-settings-tab="capabilities">能力</button><button type="button" data-settings-tab="appearance">外观</button><button type="button" data-settings-tab="data">数据</button></div>
+              <div class="page-scroll"><div class="page-container settings-page">
+                <div class="settings-panel active" data-settings-panel="model">
+                  <section class="provider-card"><div class="provider-top"><span class="model-avatar large">DS</span><div><span class="eyebrow">当前服务</span><h3>DeepSeek</h3><p>api.deepseek.com</p></div><span class="connected-badge"><i></i>已连接</span></div><div class="provider-model"><span>默认模型</span><button type="button">deepseek-chat<svg><use href="#i-chevron-down"/></svg></button></div></section>
+                  <div class="section-title"><h4>模型服务</h4><button type="button" data-toast="添加模型服务"><svg><use href="#i-plus"/></svg>添加服务</button></div>
+                  <div class="settings-list"><button type="button" data-toast="编辑 DeepSeek 配置"><span class="list-icon"><svg><use href="#i-cpu"/></svg></span><span><strong>连接与模型</strong><small>Base URL、API Key 与默认模型</small></span><svg class="end-icon"><use href="#i-chevron-right"/></svg></button><button type="button" data-toast="上下文设置"><span class="list-icon"><svg><use href="#i-layers"/></svg></span><span><strong>上下文管理</strong><small>预算、摘要与历史消息策略</small></span><span class="setting-value">128k</span><svg class="end-icon"><use href="#i-chevron-right"/></svg></button><button type="button" data-toast="预设提示词"><span class="list-icon"><svg><use href="#i-pen"/></svg></span><span><strong>预设提示词</strong><small>写作、翻译、代码与总结</small></span><svg class="end-icon"><use href="#i-chevron-right"/></svg></button></div>
+                </div>
+                <div class="settings-panel" data-settings-panel="capabilities" hidden>
+                  <div class="page-intro compact"><span class="eyebrow">CAPABILITIES</span><h3>为需要的能力，<br>保留恰好的空间。</h3></div>
+                  <div class="settings-list capability-settings"><button type="button" data-toast="视觉理解设置"><span class="list-icon"><svg><use href="#i-image"/></svg></span><span><strong>视觉理解</strong><small>识别图片、截图与扫描文档</small></span><span class="setting-value">已配置</span><svg class="end-icon"><use href="#i-chevron-right"/></svg></button><button type="button" data-toast="图片生成设置"><span class="list-icon"><svg><use href="#i-logo"/></svg></span><span><strong>图片生成</strong><small>模型、尺寸与参考图设置</small></span><span class="setting-value muted">未配置</span><svg class="end-icon"><use href="#i-chevron-right"/></svg></button><button type="button" data-toast="语音设置"><span class="list-icon"><svg><use href="#i-mic"/></svg></span><span><strong>语音识别与合成</strong><small>云端 ASR、TTS 与朗读速度</small></span><svg class="end-icon"><use href="#i-chevron-right"/></svg></button><button type="button" data-toast="MCP 设置"><span class="list-icon"><svg><use href="#i-tools"/></svg></span><span><strong>MCP 服务</strong><small>连接文档与外部工具服务</small></span><span class="setting-value">1 个</span><svg class="end-icon"><use href="#i-chevron-right"/></svg></button></div>
+                </div>
+                <div class="settings-panel" data-settings-panel="appearance" hidden>
+                  <div class="page-intro compact"><span class="eyebrow">APPEARANCE</span><h3>调成你习惯的样子。</h3></div>
+                  <div class="preference-block"><div class="preference-label"><strong>明暗模式</strong><span>可随时切换</span></div><div class="preference-segments" data-preference="theme"><button type="button" data-theme-choice="light"><svg><use href="#i-sun"/></svg>浅色</button><button class="active" type="button" data-theme-choice="system"><svg><use href="#i-monitor"/></svg>跟随系统</button><button type="button" data-theme-choice="dark"><svg><use href="#i-moon"/></svg>深色</button></div></div>
+                  <div class="preference-block"><div class="preference-label"><strong>界面密度</strong><span>影响间距与行高</span></div><div class="preference-segments" data-preference="density"><button class="active" type="button">舒适</button><button type="button">紧凑</button></div></div>
+                  <div class="preference-block"><div class="preference-label"><strong>消息样式</strong><span>助手内容的呈现方式</span></div><div class="preference-segments" data-preference="message"><button type="button">气泡</button><button class="active" type="button">文档</button></div></div>
+                  <div class="preference-block"><div class="preference-label"><strong>主题色</strong><span>克制的强调色</span></div><div class="accent-options"><button class="active" type="button" aria-label="陶橙" data-accent="#c96442"><i style="background:#c96442"></i><svg><use href="#i-check"/></svg></button><button type="button" aria-label="苔绿" data-accent="#65785f"><i style="background:#65785f"></i><svg><use href="#i-check"/></svg></button><button type="button" aria-label="雾蓝" data-accent="#647985"><i style="background:#647985"></i><svg><use href="#i-check"/></svg></button><button type="button" aria-label="石墨" data-accent="#5b5955"><i style="background:#5b5955"></i><svg><use href="#i-check"/></svg></button></div></div>
+                </div>
+                <div class="settings-panel" data-settings-panel="data" hidden>
+                  <div class="page-intro compact"><span class="eyebrow">YOUR DATA</span><h3>你的数据，始终属于你。</h3><p>本地保存，完整备份，随时带走。</p></div>
+                  <div class="settings-list"><button type="button" data-toast="创建完整备份"><span class="list-icon"><svg><use href="#i-download"/></svg></span><span><strong>导出与备份</strong><small>会话、设置、素材与长期记忆</small></span><svg class="end-icon"><use href="#i-chevron-right"/></svg></button><button type="button" data-toast="导入备份"><span class="list-icon"><svg><use href="#i-upload"/></svg></span><span><strong>恢复备份</strong><small>兼容 ECBACKUP 与历史数据</small></span><svg class="end-icon"><use href="#i-chevron-right"/></svg></button><button type="button" data-toast="存储空间"><span class="list-icon"><svg><use href="#i-database"/></svg></span><span><strong>存储空间</strong><small>本地数据库与缓存管理</small></span><span class="setting-value">246 MB</span><svg class="end-icon"><use href="#i-chevron-right"/></svg></button></div>
+                  <div class="data-note"><svg><use href="#i-check"/></svg><p><strong>自动备份正常</strong><span>上次备份：今天 03:00 · 所有数据仅保存在本机</span></p></div>
+                </div>
+              </div></div>
+            </section>
+          </main>
+
+          <nav class="bottom-nav" aria-label="手机主导航">
+            <button class="active" type="button" data-go="chat"><svg><use href="#i-chat"/></svg><span>会话</span></button>
+            <button type="button" data-go="tools"><svg><use href="#i-tools"/></svg><span>工具</span></button>
+            <button type="button" data-go="settings"><svg><use href="#i-settings"/></svg><span>设置</span></button>
+          </nav>
+
+          <div class="app-overlay" id="appOverlay" hidden>
+            <button class="overlay-scrim" type="button" data-close-modal aria-label="关闭弹窗"></button>
+            <section class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+              <div class="sheet-handle"></div>
+              <div class="modal-heading"><div><span class="eyebrow" id="modalEyebrow">NEW CONVERSATION</span><h3 id="modalTitle">开始新的会话</h3></div><button class="icon-button" type="button" data-close-modal aria-label="关闭"><svg><use href="#i-x"/></svg></button></div>
+              <div class="modal-content" id="modalContent"></div>
+            </section>
           </div>
+          <div class="toast" id="toast" role="status" aria-live="polite"><svg><use href="#i-check"/></svg><span></span></div>
         </div>
       </div>
-
-      <div class="device tablet" id="tablet" hidden>
-        <div class="tablet-frame">
-          <aside class="tablet-list">
-            <div class="tablet-list-h">
-              会话
-              <span class="material-symbols-outlined">add</span>
-            </div>
-            <div class="t-item on">
-              <span class="material-symbols-outlined">auto_stories</span>
-              林晚
-            </div>
-            <div class="t-item">
-              <span class="material-symbols-outlined">chat_bubble</span>
-              比较模型定价
-            </div>
-            <div class="t-item">
-              <span class="material-symbols-outlined">groups</span>
-              咖啡馆大乱斗
-            </div>
-          </aside>
-          <section class="tablet-stage">
-            <div class="tablet-top">林晚 · 故事 · 节拍 2/7</div>
-            <div class="tablet-msg">消息流主舞台</div>
-            <div class="tablet-composer">Composer</div>
-          </section>
-          <aside class="tablet-tools">
-            <div class="tablet-list-h">情节</div>
-            <div class="t-tool">大纲</div>
-            <div class="t-tool">导演指令</div>
-            <div class="t-tool">世界书</div>
-          </aside>
-        </div>
-        <p class="tablet-caption">阶段 2：宽屏双栏 / 三栏。信息架构与手机一致。</p>
-        <button type="button" class="linkish" data-go="chat">返回手机</button>
-      </div>
-    </div>
-  </div>
+      <p class="preview-caption"><span id="previewLabel">桌面端 · 1280 × 800</span><span>点击界面可体验导航、工具切换与弹层</span></p>
+    </section>
+  </main>
   <script src="app.js"></script>
 </body>
 </html>

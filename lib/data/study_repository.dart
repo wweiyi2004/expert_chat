@@ -16,6 +16,16 @@ const _nodeKind = 'node';
 const _cardKind = 'card';
 const _wrongKind = 'wrong';
 
+/// Stored entities have one identity: the SQL key and the domain payload must
+/// agree before a model constructor can supply a new UUID for a missing id.
+Map<String, dynamic> decodeStudyEntityPayload(String id, String payload) {
+  final decoded = jsonDecode(payload);
+  if (id.isEmpty || decoded is! Map<String, dynamic> || decoded['id'] != id) {
+    throw FormatException('学习条目 $id 的内容 ID 与记录 ID 不一致。');
+  }
+  return decoded;
+}
+
 /// Drift-backed study library. Domain entities are stored as individual rows,
 /// while session metadata is relational and cascades with conversations.
 class StudyRepository {
@@ -30,12 +40,15 @@ class StudyRepository {
 
   Future<StudyLibrary> load() async {
     await _ensureMigrated();
-    return _loadFromDb();
+    return _loadFromDb(skipUnreadable: true);
   }
 
   Future<void> save(StudyLibrary library) async {
     await _ensureMigrated();
-    await _db.transaction(() => _saveToDb(library));
+    await _db.transaction(() async {
+      await _loadFromDb();
+      await _saveToDb(library);
+    });
   }
 
   /// Read-modify-write inside one SQLite transaction. Concurrent study actions
@@ -155,7 +168,8 @@ class StudyRepository {
     }
   }
 
-  Future<StudyLibrary> _loadFromDb() async {
+  // Partial reads are suitable for display, never for a full-library write.
+  Future<StudyLibrary> _loadFromDb({bool skipUnreadable = false}) async {
     final rows = await (_db.select(
       _db.studyEntities,
     )..orderBy([(e) => OrderingTerm.asc(e.sortIndex)])).get();
@@ -165,9 +179,7 @@ class StudyRepository {
     final wrongItems = <StudyWrongItem>[];
     for (final row in rows) {
       try {
-        final decoded = jsonDecode(row.payloadJson);
-        if (decoded is! Map) continue;
-        final map = Map<String, dynamic>.from(decoded);
+        final map = decodeStudyEntityPayload(row.id, row.payloadJson);
         switch (row.kind) {
           case _courseKind:
             courses.add(StudyCourse.fromJson(map));
@@ -179,6 +191,9 @@ class StudyRepository {
             wrongItems.add(StudyWrongItem.fromJson(map));
         }
       } catch (_) {
+        if (!skipUnreadable) {
+          throw FormatException('学习条目 ${row.kind}/${row.id} 无法读取，未保存任何更改。');
+        }
         // One damaged row must not hide the rest of the user's study library.
       }
     }

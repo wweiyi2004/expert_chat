@@ -6,6 +6,7 @@ import 'package:expert_chat/data/conversation_repository.dart';
 import 'package:expert_chat/data/db/app_database.dart' show AppDatabase;
 import 'package:expert_chat/data/models.dart';
 import 'package:expert_chat/data/story_models.dart';
+import 'package:expert_chat/features/chat/chat_pane_commands.dart';
 import 'package:expert_chat/features/chat/chat_workspace_sidebar.dart';
 import 'package:expert_chat/features/chat/controllers/conversation_sidebar_controller.dart';
 import 'package:expert_chat/features/chat/jump_to_message.dart';
@@ -301,27 +302,22 @@ void main() {
       expect(list(tester).visible, hasLength(3));
     });
 
-    testWidgets(
-      'search failure offers retry and mode filter remains independent',
-      (tester) async {
-        var fail = true;
-        repo.search = (_) async {
-          if (fail) throw StateError('offline');
-          return [_hit('a'), _hit('c')];
-        };
-        await setup(tester);
-        await query(tester, 'query');
-        expect(find.text('搜索失败，请重试。'), findsOneWidget);
-        fail = false;
-        await tester.tap(find.text('重试搜索'));
-        await drain(tester);
-        await tester.tap(
-          find.byKey(const ValueKey('conversation-mode-filter-chat')),
-        );
-        await drain(tester);
-        expect(list(tester).visible.map((c) => c.id), ['a']);
-      },
-    );
+    testWidgets('search failure offers a retry that recovers', (tester) async {
+      // Design §09 removed the 全部|对话 filter from the sidebar, so this case
+      // now covers only the search failure/retry path.
+      var fail = true;
+      repo.search = (_) async {
+        if (fail) throw StateError('offline');
+        return [_hit('a'), _hit('c')];
+      };
+      await setup(tester);
+      await query(tester, 'query');
+      expect(find.text('搜索失败，请重试。'), findsOneWidget);
+      fail = false;
+      await tester.tap(find.text('重试搜索'));
+      await drain(tester);
+      expect(list(tester).visible.map((c) => c.id), ['a', 'c']);
+    });
 
     testWidgets('rename trims an inactive title and rejects an empty rename', (
       tester,
@@ -452,12 +448,14 @@ void main() {
       repo.loads['b'] = Completer<void>();
       await tester.tap(find.text('Beta'));
       await drain(tester);
-      await tester.tap(find.text('工具'));
+      // Design §09: the workspace nav block is gone; the sidebar's bottom
+      // 设置 link is what leaves the chat tab now.
+      await tester.tap(find.text('设置'));
       await drain(tester);
-      expect(c.read(shellTabProvider), ShellTab.tools);
+      expect(c.read(shellTabProvider), ShellTab.settings);
       repo.loads['b']!.complete();
       await drain(tester);
-      expect(c.read(shellTabProvider), ShellTab.tools);
+      expect(c.read(shellTabProvider), ShellTab.settings);
       expect(c.read(pendingJumpMessageIdProvider), isNull);
     });
 
@@ -475,6 +473,46 @@ void main() {
       await drain(tester);
       expect(list(tester).currentId, fresh);
       expect(fresh, isNot('b'));
+    });
+
+    // Design §09 keeps the app bar to menu / title+subline / `+`. Everything
+    // that used to sit there moved into this sidebar, which on wide layouts is
+    // a sibling of ChatPage rather than a child — so the hand-off goes through
+    // a command queue. This pins that the entries exist and that tapping one
+    // enqueues the matching command instead of silently doing nothing.
+    testWidgets('sidebar footer queues the actions that left the app bar', (
+      tester,
+    ) async {
+      final c = await setup(tester);
+      await tester.tap(find.text('Beta'));
+      await drain(tester);
+
+      expect(find.text('大纲'), findsOneWidget);
+      expect(find.text('导出 Markdown'), findsOneWidget);
+      expect(find.text('整理候选记忆'), findsOneWidget);
+      expect(find.byKey(const ValueKey('chat-work-mode-switch')), findsOneWidget);
+
+      expect(c.read(chatPaneCommandProvider), isEmpty);
+      await tester.tap(find.text('大纲'));
+      await drain(tester);
+      expect(c.read(chatPaneCommandProvider), [
+        ChatPaneCommand.toggleOutline,
+      ]);
+
+      await tester.tap(find.text('导出 Markdown'));
+      await drain(tester);
+      expect(c.read(chatPaneCommandProvider), [
+        ChatPaneCommand.toggleOutline,
+        ChatPaneCommand.exportMarkdown,
+      ]);
+
+      // The work-mode switch still drives real state, it just lives here now.
+      await tester.tap(find.text('任务'));
+      await drain(tester);
+      expect(
+        c.read(chatControllerProvider).requireValue.current?.workMode,
+        isTrue,
+      );
     });
   });
 }

@@ -39,7 +39,7 @@ class CourseTreeCodec {
         );
       } else {
         final map = Map<String, dynamic>.from(decoded);
-        final rootTitle = (map['title'] ?? map['name'] ?? title).toString();
+        final rootTitle = map['title'] ?? map['name'];
         final children = map['children'] ?? map['nodes'] ?? map['chapters'];
         if (children is List) {
           _walkList(
@@ -49,8 +49,10 @@ class CourseTreeCodec {
             nodes: nodes,
             orderBase: 0,
           );
-        } else {
-          // Single leaf course.
+        } else if (children == null &&
+            rootTitle is String &&
+            rootTitle.trim().isNotEmpty) {
+          // Explicitly named single leaf course.
           nodes.add(
             StudyNode(
               courseId: course.id,
@@ -64,52 +66,11 @@ class CourseTreeCodec {
         }
       }
 
-      if (nodes.isEmpty) {
-        nodes.add(
-          StudyNode(
-            courseId: course.id,
-            parentId: null,
-            title: '第 1 课',
-            orderIndex: 0,
-            kind: StudyNodeKind.leaf,
-            progress: StudyNodeProgress.available,
-          ),
-        );
-      }
-
-      // Ensure at least one available leaf.
-      final leaves = nodes.where((n) => n.kind == StudyNodeKind.leaf).toList();
-      if (leaves.isEmpty) {
-        // Promote all nodes without children to leaves.
-        final childParents = nodes
-            .map((n) => n.parentId)
-            .whereType<String>()
-            .toSet();
-        for (var i = 0; i < nodes.length; i++) {
-          if (!childParents.contains(nodes[i].id)) {
-            nodes[i] = nodes[i].copyWith(
-              kind: StudyNodeKind.leaf,
-              progress: StudyNodeProgress.available,
-            );
-          }
-        }
-      } else {
-        // First leaf available, rest locked if after first.
-        var first = true;
-        for (var i = 0; i < nodes.length; i++) {
-          if (nodes[i].kind != StudyNodeKind.leaf) continue;
-          nodes[i] = nodes[i].copyWith(
-            progress: first
-                ? StudyNodeProgress.available
-                : StudyNodeProgress.locked,
-          );
-          first = false;
-        }
-      }
-
-      if (nodes.length > maxNodes) {
-        nodes.removeRange(maxNodes, nodes.length);
-      }
+      final firstLeaf = nodes.indexWhere((n) => n.kind == StudyNodeKind.leaf);
+      if (firstLeaf == -1) return null;
+      nodes[firstLeaf] = nodes[firstLeaf].copyWith(
+        progress: StudyNodeProgress.available,
+      );
       return (course: course, nodes: nodes);
     } catch (_) {
       return null;
@@ -128,15 +89,15 @@ class CourseTreeCodec {
       final entry = list[i];
       if (entry is! Map) continue;
       final map = Map<String, dynamic>.from(entry);
-      final title = (map['title'] ?? map['name'] ?? '节点 ${orderBase + i + 1}')
-          .toString()
-          .trim();
+      final title = map['title'] ?? map['name'];
+      if (title is! String || title.trim().isEmpty) continue;
       final children = map['children'] ?? map['nodes'] ?? map['sections'];
+      if (children != null && children is! List) continue;
       final hasChildren = children is List && children.isNotEmpty;
       final node = StudyNode(
         courseId: courseId,
         parentId: parentId,
-        title: title.isEmpty ? '未命名' : title,
+        title: title.trim(),
         orderIndex: orderBase + i,
         kind: hasChildren ? StudyNodeKind.section : StudyNodeKind.leaf,
         progress: hasChildren
@@ -146,6 +107,7 @@ class CourseTreeCodec {
       );
       nodes.add(node);
       if (hasChildren) {
+        final sectionEnd = nodes.length;
         _walkList(
           children,
           courseId: courseId,
@@ -153,6 +115,7 @@ class CourseTreeCodec {
           nodes: nodes,
           orderBase: 0,
         );
+        if (nodes.length == sectionEnd) nodes.removeLast();
       }
     }
   }

@@ -118,10 +118,13 @@ enum ContentWidthPref {
   };
 
   /// Max width of the message column (phone ignores — full width).
+  ///
+  /// Design §02: 正文最大行宽 720 for 「标准」. The wider presets stay
+  /// available for people who want a full-bleed transcript.
   double get maxWidth => switch (this) {
-    ContentWidthPref.narrow => 640,
-    ContentWidthPref.regular => 800,
-    ContentWidthPref.wide => 1100,
+    ContentWidthPref.narrow => 600,
+    ContentWidthPref.regular => 720,
+    ContentWidthPref.wide => 1000,
     ContentWidthPref.full => 10000,
   };
 

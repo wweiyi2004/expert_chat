@@ -220,14 +220,22 @@ class MimoSpeechInputService {
 
       final cancelToken = CancelToken();
       _cancelToken = cancelToken;
-      final transcript = await mediaProvider.transcribeMimoSpeech(
-        config: config,
-        apiKey: apiKey,
-        audioBytes: bytes,
-        mimeType: 'audio/wav',
-        language: language,
-        cancelToken: cancelToken,
-      );
+      final transcript =
+          config.effectiveSpeechProtocol == SpeechApiProtocol.deepseekTools
+          ? await mediaProvider.transcribeDeepSeekSpeech(
+              config: config,
+              apiKey: apiKey,
+              audioBytes: bytes,
+              cancelToken: cancelToken,
+            )
+          : await mediaProvider.transcribeMimoSpeech(
+              config: config,
+              apiKey: apiKey,
+              audioBytes: bytes,
+              mimeType: 'audio/wav',
+              language: language,
+              cancelToken: cancelToken,
+            );
       if (!_isCurrent(session)) return;
       _resultCallback?.call(SpeechInputResult(text: transcript, isFinal: true));
     } on DioException catch (error) {

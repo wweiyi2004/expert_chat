@@ -89,10 +89,11 @@ abstract final class McpHostTools {
     final out = <RoutedMcpTool>[];
     for (final tool in documentTools) {
       if (tool.name.isEmpty) continue;
-      used.add(tool.name);
+      final exposed = _uniqueName(tool.name, 'expert_chat', used);
+      used.add(exposed);
       out.add(
         RoutedMcpTool(
-          exposedName: tool.name,
+          exposedName: exposed,
           originalName: tool.name,
           serverId: null,
           tool: tool,

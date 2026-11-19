@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:expert_chat/domain/tools/upload_directory.dart';
+import 'package:flutter/foundation.dart' show debugPrintSynchronously;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,7 +22,7 @@ void main() {
       );
       await tester.runAsync(() async {
         const browser = UploadDirectoryBrowser();
-      print('UPLOAD_DIRECTORY_READY');
+        debugPrintSynchronously('UPLOAD_DIRECTORY_READY');
         final picked = await browser.choose().timeout(
           const Duration(minutes: 3),
         );
@@ -84,7 +84,7 @@ void main() {
           }),
           throwsA(isA<PlatformException>()),
         );
-      print(
+        debugPrintSynchronously(
           'UPLOAD_DIRECTORY_RESULT ${jsonEncode({'passed': true, 'files': files.length, 'childDirectories': picked.entries.where((entry) => entry.isDirectory).length, 'restored': true, 'outsideRejected': true, 'oversizeRejected': true})}',
         );
       });

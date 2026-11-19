@@ -7,6 +7,42 @@ import 'package:dio/dio.dart';
 import '../../data/media_api_config.dart';
 import 'image_edit_reference.dart';
 
+/// `POST {origin}/v1/tools/{tool}` for the official DeepSeek speech tools.
+String deepSeekToolsUrl(String baseUrl, String tool) {
+  var root = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+  if (root.endsWith('/v1')) root = root.substring(0, root.length - 3);
+  return '$root/v1/tools/$tool';
+}
+
+/// Wraps little-endian 16-bit mono PCM in a WAV container.
+Uint8List pcm16leToWav(Uint8List pcm, {required int sampleRate}) {
+  final dataSize = pcm.length;
+  final header = ByteData(44);
+  void writeString(int offset, String value) {
+    for (var i = 0; i < value.length; i++) {
+      header.setUint8(offset + i, value.codeUnitAt(i));
+    }
+  }
+
+  writeString(0, 'RIFF');
+  header.setUint32(4, 36 + dataSize, Endian.little);
+  writeString(8, 'WAVE');
+  writeString(12, 'fmt ');
+  header.setUint32(16, 16, Endian.little);
+  header.setUint16(20, 1, Endian.little);
+  header.setUint16(22, 1, Endian.little);
+  header.setUint32(24, sampleRate, Endian.little);
+  header.setUint32(28, sampleRate * 2, Endian.little);
+  header.setUint16(32, 2, Endian.little);
+  header.setUint16(34, 16, Endian.little);
+  writeString(36, 'data');
+  header.setUint32(40, dataSize, Endian.little);
+  final out = Uint8List(44 + dataSize);
+  out.setRange(0, 44, header.buffer.asUint8List());
+  out.setRange(44, out.length, pcm);
+  return out;
+}
+
 class GeneratedImage {
   const GeneratedImage({
     this.base64,
@@ -119,7 +155,11 @@ class OpenAiCompatibleMediaProvider {
       cancelToken: cancelToken,
       action: '生图',
     );
-    return _parseGeneratedImageResponse(response, cancelToken: cancelToken);
+    return _parseGeneratedImageResponse(
+      response,
+      baseUrl: config.baseUrl,
+      cancelToken: cancelToken,
+    );
   }
 
   /// OpenAI-compatible image edit / img2img via multipart `images/edits`.
@@ -186,7 +226,11 @@ class OpenAiCompatibleMediaProvider {
       } else {
         throw const FormatException('图生图接口返回了无法识别的数据格式。');
       }
-      return _parseGeneratedImageResponse(map, cancelToken: cancelToken);
+      return _parseGeneratedImageResponse(
+        map,
+        baseUrl: config.baseUrl,
+        cancelToken: cancelToken,
+      );
     } on DioException catch (e) {
       if (CancelToken.isCancel(e)) rethrow;
       throw await _humanizeError(e, '图生图');
@@ -223,6 +267,7 @@ class OpenAiCompatibleMediaProvider {
 
   Future<GeneratedImage> _parseGeneratedImageResponse(
     Map<String, dynamic> response, {
+    required String baseUrl,
     CancelToken? cancelToken,
   }) async {
     final data = response['data'];
@@ -241,61 +286,95 @@ class OpenAiCompatibleMediaProvider {
       );
     }
 
-    final rawUrl = item['url'] as String?;
-    final uri = rawUrl == null ? null : Uri.tryParse(rawUrl);
+    final rawUrl = (item['url'] as String?)?.trim();
+    if (rawUrl != null && rawUrl.startsWith('data:image/')) {
+      final parsed = _parseBase64Image(rawUrl);
+      return GeneratedImage(
+        base64: parsed.$2,
+        mimeType: parsed.$1,
+        revisedPrompt: revisedPrompt,
+      );
+    }
+    final parsedUrl = rawUrl == null || rawUrl.isEmpty
+        ? null
+        : Uri.tryParse(rawUrl);
+    final uri = parsedUrl == null
+        ? null
+        : Uri.parse(
+            '${baseUrl.trim().replaceFirst(RegExp(r'/+$'), '')}/',
+          ).resolveUri(parsedUrl);
     if (uri == null ||
         uri.host.isEmpty ||
         (uri.scheme != 'https' && uri.scheme != 'http')) {
       throw const FormatException('生图接口返回了无效的图片地址。');
     }
     // Embed bytes so the chat bubble does not depend on a short-lived CDN URL
-    // (common with edits/generations gateways). If the download fails we fail
-    // loudly instead of storing a URL that will 404 later - a silent "success"
-    // that vanishes on reload is worse than a retryable error.
-    try {
-      final downloaded = await _dio.get<List<int>>(
-        uri.toString(),
-        options: Options(
-          responseType: ResponseType.bytes,
-          followRedirects: true,
-          validateStatus: (s) => s != null && s >= 200 && s < 400,
-        ),
-        cancelToken: cancelToken,
-        // Abort as soon as the stream passes the limit instead of buffering
-        // a multi-hundred-MB response in memory (mobile OOM risk).
-        onReceiveProgress: (received, total) {
-          if (received > _maxImageDownloadBytes) {
-            cancelToken?.cancel(imageDownloadSizeLimitCancelReason);
-          }
-        },
-      );
-      final bytes = downloaded.data;
-      if (bytes != null &&
-          bytes.isNotEmpty &&
-          bytes.length <= _maxImageDownloadBytes) {
-        return GeneratedImage(
-          base64: base64Encode(bytes),
-          mimeType: _mimeFromUrlOrBytes(uri.toString(), bytes),
-          remoteUrl: uri.toString(),
-          revisedPrompt: revisedPrompt,
+    // (common with edits/generations gateways). Retry only this GET: retrying
+    // the generation POST could charge again and produce a different image.
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        final downloaded = await _dio.get<List<int>>(
+          uri.toString(),
+          options: Options(
+            responseType: ResponseType.bytes,
+            followRedirects: true,
+            validateStatus: (s) => s != null && s >= 200 && s < 400,
+          ),
+          cancelToken: cancelToken,
+          // Abort as soon as the stream passes the limit instead of buffering
+          // a multi-hundred-MB response in memory (mobile OOM risk).
+          onReceiveProgress: (received, total) {
+            if (received > _maxImageDownloadBytes) {
+              cancelToken?.cancel(imageDownloadSizeLimitCancelReason);
+            }
+          },
         );
-      }
-      throw const FormatException('图片已生成，但返回数据为空或过大，请重试。');
-    } on FormatException {
-      rethrow;
-    } on DioException catch (e) {
-      // Preserve cancellation semantics so the controller can tell a user
-      // cancel apart from a real download failure. Our own size-limit abort
-      // is a cancel at the Dio level too, so match its reason and report it
-      // as a content error before falling through to the rethrow.
-      if (e.error == imageDownloadSizeLimitCancelReason) {
+        final bytes = downloaded.data;
+        if (bytes != null &&
+            bytes.isNotEmpty &&
+            bytes.length <= _maxImageDownloadBytes) {
+          return GeneratedImage(
+            base64: base64Encode(bytes),
+            mimeType: _mimeFromUrlOrBytes(uri.toString(), bytes),
+            remoteUrl: uri.toString(),
+            revisedPrompt: revisedPrompt,
+          );
+        }
         throw const FormatException('图片已生成，但返回数据为空或过大，请重试。');
+      } on FormatException {
+        rethrow;
+      } on DioException catch (e) {
+        // Preserve cancellation semantics so the controller can tell a user
+        // cancel apart from a real download failure. Our own size-limit abort
+        // is a cancel at the Dio level too, so match its reason and report it
+        // as a content error before falling through to the rethrow.
+        if (e.error == imageDownloadSizeLimitCancelReason) {
+          throw const FormatException('图片已生成，但返回数据为空或过大，请重试。');
+        }
+        if (CancelToken.isCancel(e)) rethrow;
+        final status = e.response?.statusCode;
+        final transient =
+            status == 408 ||
+            status == 429 ||
+            status != null && status >= 500 ||
+            {
+              DioExceptionType.connectionError,
+              DioExceptionType.connectionTimeout,
+              DioExceptionType.receiveTimeout,
+              DioExceptionType.sendTimeout,
+            }.contains(e.type);
+        if (attempt == 0 && transient) continue;
+        // Signed CDN query strings and user info may contain credentials.
+        throw FormatException(
+          '图片已生成，但下载失败：${uri.host}，'
+          '${status == null ? e.type.name : 'HTTP $status'}。'
+          '${attempt == 0 ? '未重复提交生成请求' : '已重试图片下载一次'}；请勿重复提交生成请求。',
+        );
+      } catch (error) {
+        throw FormatException('图片已生成，但下载失败：${uri.host}，${error.runtimeType}。');
       }
-      if (CancelToken.isCancel(e)) rethrow;
-      throw const FormatException('图片已生成，但下载图片数据失败，请重试。');
-    } catch (_) {
-      throw const FormatException('图片已生成，但下载图片数据失败，请重试。');
     }
+    throw const FormatException('图片下载未完成。');
   }
 
   /// `image/…` is already guaranteed by the caller, but a malformed subtype
@@ -372,7 +451,94 @@ class OpenAiCompatibleMediaProvider {
         speed: speed,
         cancelToken: cancelToken,
       ),
+      SpeechApiProtocol.deepseekTools => _synthesizeDeepSeekSpeech(
+        config: config,
+        apiKey: apiKey,
+        text: text,
+        cancelToken: cancelToken,
+      ),
     };
+  }
+
+  /// Official DeepSeek tools TTS: raw 24 kHz mono PCM, wrapped as WAV so the
+  /// existing player can read it. Voices are `stella` and `tide`.
+  Future<SynthesizedSpeech> _synthesizeDeepSeekSpeech({
+    required MediaApiConfig config,
+    required String apiKey,
+    required String text,
+    CancelToken? cancelToken,
+  }) async {
+    final voice = switch (config.voice.trim()) {
+      'tide' => 'tide',
+      _ => 'stella',
+    };
+    try {
+      final response = await _dio.post<List<int>>(
+        deepSeekToolsUrl(config.baseUrl, 'tts'),
+        data: jsonEncode({
+          'text': text.trim(),
+          'voice_id': voice,
+          'format': 'pcm',
+          'filter_markdown': true,
+        }),
+        options: Options(
+          responseType: ResponseType.bytes,
+          headers: _headers(apiKey, accept: 'application/octet-stream'),
+        ),
+        cancelToken: cancelToken,
+        onReceiveProgress: (received, total) {
+          if (received > _maxAudioBytes) {
+            cancelToken?.cancel(ttsSizeLimitCancelReason);
+          }
+        },
+      );
+      final pcm = Uint8List.fromList(response.data ?? const <int>[]);
+      if (pcm.isEmpty) throw const FormatException('TTS 接口返回了空音频。');
+      if (pcm.length > _maxAudioBytes) {
+        throw const FormatException('TTS 音频超过 25 MB 限制。');
+      }
+      return SynthesizedSpeech(
+        bytes: pcm16leToWav(pcm, sampleRate: 24000),
+        fileExtension: 'wav',
+        mimeType: 'audio/wav',
+      );
+    } on DioException catch (e) {
+      if (CancelToken.isCancel(e)) rethrow;
+      throw await _humanizeError(e, '语音生成');
+    }
+  }
+
+  /// Official DeepSeek tools ASR. [audioBytes] is WAV or Ogg Opus, at most
+  /// 8 MiB and 120 seconds.
+  Future<String> transcribeDeepSeekSpeech({
+    required MediaApiConfig config,
+    required String apiKey,
+    required Uint8List audioBytes,
+    String filename = 'recording.wav',
+    CancelToken? cancelToken,
+  }) async {
+    _ensureConfigured(config, apiKey, '语音识别');
+    if (audioBytes.length > 8 * 1024 * 1024) {
+      throw const FormatException('录音超过 8 MB 限制。');
+    }
+    try {
+      final response = await _dio.post<Map<String, dynamic>>(
+        deepSeekToolsUrl(config.baseUrl, 'asr'),
+        data: FormData.fromMap({
+          'file': MultipartFile.fromBytes(audioBytes, filename: filename),
+        }),
+        options: Options(headers: _headers(apiKey)),
+        cancelToken: cancelToken,
+      );
+      final text = response.data?['text']?.toString() ?? '';
+      if (text.trim().isEmpty) {
+        throw const FormatException('没有识别到文字，请再说一次。');
+      }
+      return text.trim();
+    } on DioException catch (e) {
+      if (CancelToken.isCancel(e)) rethrow;
+      throw await _humanizeError(e, '语音识别');
+    }
   }
 
   Future<SynthesizedSpeech> _synthesizeOpenAiSpeech({

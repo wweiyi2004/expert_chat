@@ -6,10 +6,13 @@ import io
 import json
 import re
 import shutil
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from docx import Document
+from docx.oxml import OxmlElement
+from docx.oxml.text.paragraph import CT_P
 from openpyxl import Workbook, load_workbook
 from openpyxl.utils import coordinate_to_tuple
 from pptx import Presentation
@@ -317,38 +320,56 @@ def _apply_docx(in_path: Path, out_path: Path, patch: dict[str, Any]) -> None:
 
 
 def _docx_replace(doc: Document, find: str, replace: str, all_occ: bool) -> None:
-    replaced = 0
+    def paragraphs(container):
+        # Body and cell both expose paragraphs/tables in document order.
+        # Walk physical cells, not row.cells (which repeats merged cells).
+        for block in container.inner_content_elements:
+            if isinstance(block, CT_P):
+                yield block
+            else:
+                for row in block.tr_lst:
+                    for cell in row.tc_lst:
+                        yield from paragraphs(cell)
 
-    def do_para(p: Any) -> None:
-        nonlocal replaced
-        if find not in p.text:
+    for paragraph in paragraphs(doc.element.body):
+        if _replace_paragraph_text(paragraph, find, replace, all_occ) and not all_occ:
             return
-        if all_occ or replaced == 0:
-            # Simple full-paragraph text rewrite keeps runs minimal but robust.
-            new_text = (
-                p.text.replace(find, replace) if all_occ else p.text.replace(find, replace, 1)
-            )
-            if new_text != p.text:
-                for run in p.runs:
-                    run.text = ""
-                if p.runs:
-                    p.runs[0].text = new_text
-                else:
-                    p.add_run(new_text)
-                replaced += 1 if not all_occ else p.text.count(replace)  # best-effort
 
-    for p in doc.paragraphs:
-        do_para(p)
-        if not all_occ and replaced:
-            break
-    if all_occ or not replaced:
-        for table in doc.tables:
-            for row in table.rows:
-                for cell in row.cells:
-                    for p in cell.paragraphs:
-                        do_para(p)
-                        if not all_occ and replaced:
-                            return
+
+def _replace_paragraph_text(paragraph: CT_P, find: str, replace: str, all_occ: bool) -> int:
+    # Match the same text-bearing elements as python-docx Run.text, including
+    # runs inside hyperlinks. Modify only affected text nodes: run properties,
+    # hyperlink relationships, drawings and other XML remain in place.
+    tokens = []
+    offset = 0
+    for run in paragraph.xpath("./w:r | ./w:hyperlink/w:r"):
+        for node in run.xpath("w:br | w:cr | w:noBreakHyphen | w:ptab | w:t | w:tab"):
+            text = str(node)
+            if text:
+                tokens.append((node, text, offset, offset + len(text)))
+                offset += len(text)
+    text = "".join(token[1] for token in tokens)
+    matches = list(re.finditer(re.escape(find), text))
+    if not all_occ:
+        matches = matches[:1]
+    starts = [match.start() for match in matches]
+    ends = [match.end() for match in matches]
+    for node, original, start, end in tokens:
+        updated = original
+        overlaps = matches[bisect_right(ends, start) : bisect_left(starts, end)]
+        for match in reversed(overlaps):
+            left = max(match.start() - start, 0)
+            right = min(match.end() - start, len(original))
+            insertion = replace if start <= match.start() < end else ""
+            updated = updated[:left] + insertion + updated[right:]
+        if updated != original:
+            # CT_R.text encodes tabs/newlines and preserves surrounding spaces.
+            fragment = OxmlElement("w:r")
+            fragment.text = updated
+            for child in list(fragment):
+                node.addprevious(child)
+            node.getparent().remove(node)
+    return len(matches)
 
 
 def _read_text_file(path: Path) -> str:

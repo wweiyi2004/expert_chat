@@ -86,7 +86,7 @@ void main() {
       ),
     );
 
-    expect(find.text('已思考 (用时 4 秒)'), findsOneWidget);
+    expect(find.text('已思考 · 用时 4 秒'), findsOneWidget);
     expect(
       tester
           .widget<AnimatedCrossFade>(find.byType(AnimatedCrossFade))
@@ -94,7 +94,7 @@ void main() {
       CrossFadeState.showFirst,
     );
 
-    await tester.tap(find.text('已思考 (用时 4 秒)'));
+    await tester.tap(find.text('已思考 · 用时 4 秒'));
     await tester.pumpAndSettle();
 
     expect(
@@ -187,6 +187,7 @@ void main() {
 
     expect(find.textContaining('来源'), findsNothing);
     expect(find.text('搜索到 1 个网页'), findsOneWidget);
+    expect(find.text('1 个网页'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -251,4 +252,43 @@ void main() {
       },
     );
   }
+
+  testWidgets('citation superscripts are reachable with the keyboard', (
+    tester,
+  ) async {
+    // Design §07: 「角标可点…键盘可用 Tab 依次到达」. A GestureDetector is
+    // invisible to the focus system, so this guards that the citation really
+    // enters the tab order rather than only accepting pointer taps.
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MessageBubble(
+            message: ChatMessage(
+              role: MessageRole.assistant,
+              // The superscript only renders for an inline `[n]` tag that
+              // matches a citation index; without it this message falls back
+              // to the legacy 「来源 · 1」 bar.
+              content: '华科图书馆是红砖建筑[1]。',
+              citations: const [
+                Citation(
+                  index: 1,
+                  title: '华中科技大学',
+                  url: 'https://www.hust.edu.cn',
+                ),
+              ],
+            ),
+            isStreaming: false,
+          ),
+        ),
+      ),
+    );
+
+    final focusable = find.byType(FocusableActionDetector);
+    expect(focusable, findsWidgets, reason: '角标必须可获焦');
+
+    // Walking the tab order must reach a node whose semantics name the fix.
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
 }

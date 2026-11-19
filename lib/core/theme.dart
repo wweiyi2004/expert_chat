@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../data/ui_prefs.dart';
+import 'chat_palette.dart';
 
 /// Shared radii / bubble metrics so widgets can follow [CornerStylePref].
+///
+/// Values mirror `docs/design/chat-ui-redesign.html` §02（设计语言）:
+/// the composer shell is 22, panels 10, pills 999, citation superscripts 5,
+/// and every painted control keeps a 44px touch target.
 @immutable
 class AppMetrics extends ThemeExtension<AppMetrics> {
   const AppMetrics({
@@ -11,6 +16,17 @@ class AppMetrics extends ThemeExtension<AppMetrics> {
     required this.bubbleMain,
     required this.bubbleTail,
     required this.chatSurface,
+    this.radiusComposer = 22,
+    this.radiusPanel = 10,
+    this.radiusChip = 999,
+    this.radiusCitation = 5,
+    this.pillHeight = 30,
+    this.roundButtonSize = 32,
+    this.minTouchTarget = 44,
+    this.railWidth = 1,
+    this.railThumbWidth = 5,
+    this.railInset = 6,
+    this.effortSegmentHeight = 26,
   });
 
   final double radiusMd;
@@ -18,6 +34,50 @@ class AppMetrics extends ThemeExtension<AppMetrics> {
   final double bubbleMain;
   final double bubbleTail;
   final ChatSurfacePref chatSurface;
+
+  /// Composer shell corner radius (design §03).
+  final double radiusComposer;
+
+  /// Source panel / card corner radius (design §06).
+  final double radiusPanel;
+
+  /// Fully rounded pill radius; use with [BorderRadius.circular].
+  final double radiusChip;
+
+  /// Citation superscript corner radius (design §07).
+  final double radiusCitation;
+
+  /// Height of the toggle pills above the composer text field.
+  final double pillHeight;
+
+  /// Diameter of the circular icon buttons (mic / plus / send).
+  final double roundButtonSize;
+
+  /// Minimum hit area for every interactive control. Painted size may be
+  /// smaller (see §13 按钮), but nothing may fall below this.
+  final double minTouchTarget;
+
+  /// Timeline rail stroke width (design §13 滚动条 · 时间线轨).
+  final double railWidth;
+
+  /// Draggable thumb width on the scroll rail.
+  final double railThumbWidth;
+
+  /// Gap between content and the scroll rail.
+  final double railInset;
+
+  /// Height of a single segment inside the reasoning-effort control.
+  final double effortSegmentHeight;
+
+  /// Neutral defaults for widgets rendered outside an [AppTheme]
+  /// (tests, isolated previews). Mirrors the 「适中」 corner style.
+  static const fallback = AppMetrics(
+    radiusMd: 14,
+    radiusLg: 18,
+    bubbleMain: 20,
+    bubbleTail: 6,
+    chatSurface: ChatSurfacePref.plain,
+  );
 
   factory AppMetrics.fromPrefs(UiPrefs ui) => AppMetrics(
     radiusMd: ui.cornerStyle.radiusMd,
@@ -48,12 +108,26 @@ class AppMetrics extends ThemeExtension<AppMetrics> {
     double? bubbleMain,
     double? bubbleTail,
     ChatSurfacePref? chatSurface,
+    double? radiusComposer,
+    double? radiusPanel,
+    double? radiusChip,
+    double? radiusCitation,
+    double? pillHeight,
+    double? roundButtonSize,
+    double? minTouchTarget,
   }) => AppMetrics(
     radiusMd: radiusMd ?? this.radiusMd,
     radiusLg: radiusLg ?? this.radiusLg,
     bubbleMain: bubbleMain ?? this.bubbleMain,
     bubbleTail: bubbleTail ?? this.bubbleTail,
     chatSurface: chatSurface ?? this.chatSurface,
+    radiusComposer: radiusComposer ?? this.radiusComposer,
+    radiusPanel: radiusPanel ?? this.radiusPanel,
+    radiusChip: radiusChip ?? this.radiusChip,
+    radiusCitation: radiusCitation ?? this.radiusCitation,
+    pillHeight: pillHeight ?? this.pillHeight,
+    roundButtonSize: roundButtonSize ?? this.roundButtonSize,
+    minTouchTarget: minTouchTarget ?? this.minTouchTarget,
   );
 
   @override
@@ -65,6 +139,15 @@ class AppMetrics extends ThemeExtension<AppMetrics> {
       bubbleMain: lerpDouble(bubbleMain, other.bubbleMain, t) ?? bubbleMain,
       bubbleTail: lerpDouble(bubbleTail, other.bubbleTail, t) ?? bubbleTail,
       chatSurface: t < 0.5 ? chatSurface : other.chatSurface,
+      radiusComposer:
+          lerpDouble(radiusComposer, other.radiusComposer, t) ?? radiusComposer,
+      radiusPanel: lerpDouble(radiusPanel, other.radiusPanel, t) ?? radiusPanel,
+      pillHeight: lerpDouble(pillHeight, other.pillHeight, t) ?? pillHeight,
+      roundButtonSize:
+          lerpDouble(roundButtonSize, other.roundButtonSize, t) ??
+          roundButtonSize,
+      minTouchTarget:
+          lerpDouble(minTouchTarget, other.minTouchTarget, t) ?? minTouchTarget,
     );
   }
 }
@@ -380,7 +463,7 @@ class AppTheme {
       fontFamilyFallback: _cjkFallback,
       scaffoldBackgroundColor: scheme.surface,
       textTheme: textTheme,
-      extensions: [metrics],
+      extensions: [metrics, ChatPalette.from(scheme)],
       dividerTheme: DividerThemeData(color: border, thickness: 1, space: 1),
       appBarTheme: AppBarTheme(
         backgroundColor: scheme.surface,

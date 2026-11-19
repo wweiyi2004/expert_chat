@@ -28,13 +28,14 @@ class OpenAiCompatibleFilesClient {
     required List<LlmRequestMessage> messages,
     CancelToken? cancelToken,
   }) async {
-    if (!config.isOfficialDeepSeek || !config.capabilities.supportsVision) {
-      return messages;
-    }
+    if (!config.isOfficialDeepSeek) return messages;
+    final uploadImages = config.capabilities.supportsVision;
     var changed = false;
     final out = <LlmRequestMessage>[];
     for (final message in messages) {
-      if (message.role != MessageRole.user || message.imageDataUrls.isEmpty) {
+      if (!uploadImages ||
+          message.role != MessageRole.user ||
+          message.imageDataUrls.isEmpty) {
         out.add(message);
         continue;
       }
@@ -58,20 +59,49 @@ class OpenAiCompatibleFilesClient {
         }
       }
       out.add(
-        LlmRequestMessage(
-          role: message.role,
-          content: message.content,
-          reasoningContent: message.reasoningContent,
-          toolCallId: message.toolCallId,
-          toolCalls: message.toolCalls,
-          imageDataUrls: leftoverUrls,
-          imageFileIds: fileIds,
-          responseOutputItems: message.responseOutputItems,
-          isToolImageObservation: message.isToolImageObservation,
-        ),
+        message.copyWith(imageDataUrls: leftoverUrls, imageFileIds: fileIds),
       );
     }
+    if (config.isOfficialDeepSeek) {
+      for (var i = 0; i < out.length; i++) {
+        final message = out[i];
+        if (message.layoutDocuments.isEmpty) continue;
+        final ids = [...message.documentFileIds];
+        var uploaded = false;
+        for (final document in message.layoutDocuments) {
+          try {
+            ids.add(
+              await uploadBytes(
+                config: config,
+                bytes: document.bytes,
+                filename: document.name,
+                mimeType: document.mimeType,
+                purpose: uploadPurposeFor(document.name),
+                cancelToken: cancelToken,
+              ),
+            );
+            uploaded = true;
+          } catch (_) {
+            // Local extracted text still travels with the message.
+          }
+        }
+        if (!uploaded) continue;
+        out[i] = message.copyWith(
+          documentFileIds: ids,
+          layoutDocuments: const [],
+        );
+        changed = true;
+      }
+    }
     return changed ? out : messages;
+  }
+
+  /// Images stay `user_data`. PDF, Word and PowerPoint ask the server to
+  /// read the page layout, which is how scanned pages become text.
+  static String uploadPurposeFor(String filename) {
+    return LlmLayoutDocument.needsLayoutRecognition(filename)
+        ? 'rich_layout_recognition'
+        : 'user_data';
   }
 
   Future<String> uploadDataUrl({
@@ -97,15 +127,20 @@ class OpenAiCompatibleFilesClient {
     required Uint8List bytes,
     required String filename,
     required String mimeType,
+    String? purpose,
     CancelToken? cancelToken,
   }) async {
-    final cacheKey = sha256.convert(bytes).toString();
+    final endpoint = config.baseUrl.replaceAll(RegExp(r'/+$'), '');
+    final resolvedPurpose = purpose ?? uploadPurposeFor(filename);
+    final credentialScope = sha256.convert(utf8.encode(config.apiKey));
+    final cacheKey =
+        '$endpoint:$credentialScope:$resolvedPurpose:${sha256.convert(bytes)}';
     final cached = _cache[cacheKey];
     if (cached != null && cached.isNotEmpty) return cached;
 
-    final url = '${config.baseUrl.replaceAll(RegExp(r"/+$"), "")}/files';
+    final url = '$endpoint/files';
     final form = FormData.fromMap({
-      'purpose': 'user_data',
+      'purpose': resolvedPurpose,
       'file': MultipartFile.fromBytes(
         bytes,
         filename: filename,

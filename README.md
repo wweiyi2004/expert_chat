@@ -2,6 +2,14 @@
 
 跨平台 Flutter LLM 客户端，支持多种 OpenAI 兼容 API（如 DeepSeek 等）。
 
+### 聊天界面开发
+
+聊天界面以 [Expert Chat 界面重塑](docs/design/chat-ui-redesign.html) 为视觉基准。第 03 节是可交互的输入区，第 09 节展示空会话、流式回复和桌面布局等状态。
+
+普通文本会话在支持 WebView 的 App 中使用本地 HTML/CSS 界面。编辑 [chat.css](assets/chat_ui/chat.css) 可以调整消息、输入区、间距、配色和响应式布局。用浏览器打开 [index.html](assets/chat_ui/index.html) 可直接预览空会话样式，刷新即可查看修改。运行 `flutter run -d windows` 可以使用当前 App 的模型配置和会话记录验证交互。
+
+输入区的「更多操作」可切到完整会话并带入当前草稿。附件、工具结果、故事和学习会话仍使用 Flutter 控件。
+
 ## 功能特性
 
 - **多模型对话** — 支持配置多个 LLM 提供商，自由切换

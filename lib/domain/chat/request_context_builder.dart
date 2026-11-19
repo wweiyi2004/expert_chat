@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import '../../data/context_prefs.dart';
 import '../../data/models.dart';
 import '../../data/story_models.dart';
@@ -87,6 +90,12 @@ class RequestContextBuilder {
   }) {
     final path = conversation.activePath
         .where((m) => m.id != assistantId)
+        .where(
+          (m) =>
+              m.role != MessageRole.assistant ||
+              m.content.trim().isNotEmpty ||
+              m.attachments.isNotEmpty,
+        )
         .toList();
     final ensemble = conversation.isEnsemble && story.speakingAs != null;
     final history = <LlmRequestMessage>[
@@ -195,6 +204,7 @@ class RequestContextBuilder {
 
     final buffer = StringBuffer();
     final images = <String>[];
+    final documents = <LlmLayoutDocument>[];
     for (final a in m.attachments) {
       if (a.isImage) {
         if (vision && a.hasImageData) {
@@ -214,6 +224,12 @@ class RequestContextBuilder {
         continue;
       }
       buffer.writeln('【文件：${a.name}】');
+      final bytes = _layoutBytes(a);
+      if (bytes != null) {
+        documents.add(
+          LlmLayoutDocument(name: a.name, mimeType: a.mimeType, bytes: bytes),
+        );
+      }
       if (a.parseError != null) {
         buffer.writeln('（${a.parseError}）');
       } else {
@@ -228,7 +244,20 @@ class RequestContextBuilder {
       role: m.role,
       content: buffer.toString(),
       imageDataUrls: images,
+      layoutDocuments: documents,
     );
+  }
+
+  static Uint8List? _layoutBytes(Attachment attachment) {
+    if (!LlmLayoutDocument.needsLayoutRecognition(attachment.name)) return null;
+    final raw = attachment.imageBase64;
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final bytes = Uint8List.fromList(base64Decode(raw));
+      return bytes.isEmpty ? null : bytes;
+    } catch (_) {
+      return null;
+    }
   }
 
   static String savedResultsPrompt(ChatMessage message) {

@@ -143,6 +143,25 @@ void main() {
       expect(codec.gradeLocal(item, 'y')!.correct, isTrue);
     });
 
+    test('rejects incomplete short-answer grades instead of inventing zero', () {
+      for (final raw in [
+        '{}',
+        '{"correct":false,"partial":false,"explanation":"missing score"}',
+        '{"correct":"false","partial":false,"score":0,"explanation":"bad type"}',
+        '{"correct":false,"partial":false,"score":"0","explanation":"bad type"}',
+      ]) {
+        expect(codec.parseGrade(raw), isNull, reason: raw);
+      }
+
+      final grade = codec.parseGrade(
+        '{"correct":false,"partial":true,"score":0.5,"explanation":"部分正确"}',
+      );
+      expect(grade, isNotNull);
+      expect(grade!.partial, isTrue);
+      expect(grade.score, 0.5);
+      expect(grade.explanation, '部分正确');
+    });
+
     test('normalizes JSON boolean answers to displayed options', () {
       final items = codec.parseItems(
         jsonEncode([

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart' show CancelToken;
+import 'package:uuid/uuid.dart';
 
 import '../../data/chat_skill.dart';
 import '../../data/gateway_config.dart';
@@ -61,6 +62,7 @@ class LongTaskRunner {
   final void Function(String error, {String? convoId}) _reportError;
 
   final Set<String> _runs = {};
+  final Set<String> _retrying = {};
   final Map<String, CancelToken> _cancelTokens = {};
 
   /// Cancels every in-flight run. Stops local upload/polling only; once a
@@ -173,7 +175,12 @@ class LongTaskRunner {
           messages: messages,
           fileIds: remoteFileIds,
           cancelToken: cancelToken,
-          clientRequestId: assistantId,
+          // The legacy Gateway schema has no dedicated attempt field. Its
+          // otherwise-unused, persisted providerProfileId carries the attempt
+          // identity so a resumed prepare phase cannot reuse an older retry.
+          clientRequestId: task.providerProfileId.trim().isEmpty
+              ? assistantId
+              : task.providerProfileId,
           instructions: instructions,
         );
         taskId = created.id;
@@ -440,20 +447,51 @@ class LongTaskRunner {
     final task = _findTask(convoId, assistantId);
     if (task == null || !task.canRetry) return;
     final runKey = '$convoId/$assistantId';
-    if (_runs.contains(runKey)) {
-      // A cancelled poll normally unwinds immediately; retry on the next UI
-      // frame so the old runner cannot race the replacement state.
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      if (_runs.contains(runKey)) return;
+    if (!_retrying.add(runKey)) return;
+    try {
+      if (_runs.contains(runKey)) {
+        // A cancelled poll normally unwinds immediately; retry on the next UI
+        // frame so the old runner cannot race the replacement state.
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        if (_runs.contains(runKey)) return;
+      }
+      final reset = task.copyWith(
+        status: LongTaskStatus.preparing,
+        taskId: null,
+        remoteFileIds: const [],
+        progress: 0,
+        lastEventId: 0,
+        detail: '正在重新准备',
+        error: null,
+      );
+      // LongTaskState.copyWith intentionally keeps providerProfileId stable for
+      // legacy providers. A Gateway retry instead needs a fresh durable attempt
+      // identity, so construct the small state change explicitly.
+      final attempted = LongTaskState(
+        status: reset.status,
+        providerProfileId: const Uuid().v4(),
+        providerName: reset.providerName,
+        baseUrl: reset.baseUrl,
+        uploadBaseUrl: reset.uploadBaseUrl,
+        model: reset.model,
+        taskId: reset.taskId,
+        remoteFileIds: reset.remoteFileIds,
+        progress: reset.progress,
+        lastEventId: reset.lastEventId,
+        detail: reset.detail,
+        error: reset.error,
+        startedAt: task.startedAt,
+        updatedAt: reset.updatedAt,
+      );
+      try {
+        await _writeTask(convoId, assistantId, attempted, content: '');
+      } catch (error) {
+        _reportError('本地保存失败：${describeError(error)}', convoId: convoId);
+        return;
+      }
+      unawaited(run(convoId, assistantId));
+    } finally {
+      _retrying.remove(runKey);
     }
-    final reset = task.copyWith(
-      status: LongTaskStatus.preparing,
-      taskId: null,
-      remoteFileIds: const [],
-      detail: '正在重新准备',
-      error: null,
-    );
-    await _writeTask(convoId, assistantId, reset, content: '');
-    unawaited(run(convoId, assistantId));
   }
 }

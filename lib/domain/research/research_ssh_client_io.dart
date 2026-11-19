@@ -6,6 +6,7 @@ import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../data/research/ssh_profile.dart';
+import 'shell_quoting.dart';
 
 class ResearchSshException implements Exception {
   ResearchSshException(this.message);
@@ -96,6 +97,11 @@ class ResearchSshClientIo implements ResearchSshClient {
   var _connected = false;
   Completer<void>? _done;
   String? _lastFp;
+  String? _interactiveTty;
+
+  static const _ttyMarker = '\x1eexpert-chat-tty:';
+  static final _interactiveShellCommand =
+      '/bin/sh -c ${shellSingleQuote(r'''tty_value=$(tty) || exit; printf '\036expert-chat-tty:%s\037' "$tty_value"; exec "${SHELL:-/bin/sh}" -l''')}';
 
   static const _maxEarlyStreamBytes = 256 * 1024;
 
@@ -114,6 +120,9 @@ class ResearchSshClientIo implements ResearchSshClient {
   @override
   String? get lastHostKeyFingerprint => _lastFp;
 
+  /// TTY owned by the interactive shell, used to target only this tmux client.
+  String? get interactiveTty => _interactiveTty;
+
   @override
   Future<void> connect({
     required SshProfile profile,
@@ -131,8 +140,16 @@ class ResearchSshClientIo implements ResearchSshClient {
     // needs live ones again.
     if (_stdoutController.isClosed) _stdoutController = _newStdoutController();
     if (_stderrController.isClosed) _stderrController = _newStderrController();
-    _done = Completer<void>();
+    final connectionDone = Completer<void>();
+    _done = connectionDone;
     _lastFp = null;
+
+    Future<T> whileConnecting<T>(Future<T> work) => Future.any<T>([
+      work,
+      connectionDone.future.then<T>((_) {
+        throw ResearchSshException('连接已取消');
+      }),
+    ]);
 
     late final SSHSocket socket;
     try {
@@ -143,6 +160,10 @@ class ResearchSshClientIo implements ResearchSshClient {
       );
     } catch (_) {
       throw ResearchSshException('无法连接 ${profile.host}:${profile.port}');
+    }
+    if (connectionDone.isCompleted) {
+      await socket.close();
+      throw ResearchSshException('连接已取消');
     }
 
     List<SSHKeyPair> identities = const [];
@@ -162,9 +183,9 @@ class ResearchSshClientIo implements ResearchSshClient {
 
     final trusted = profile.trustedHostKeyFingerprint?.trim();
 
-    // Completes once the user has judged the host key. The trust dialog can
-    // stay open as long as the user needs, so it must not count against the
-    // auth timeout below.
+    // Receiving the key bounds the network handshake. Once the dialog is open,
+    // the user may take as long as needed without spending the auth timeout.
+    final hostKeyReceived = Completer<void>();
     final hostKeyChecked = Completer<void>();
 
     final client = _buildClient(
@@ -175,6 +196,8 @@ class ResearchSshClientIo implements ResearchSshClient {
           ? () => password
           : null,
       onVerifyHostKey: (type, fingerprintBytes) async {
+        if (connectionDone.isCompleted) return false;
+        if (!hostKeyReceived.isCompleted) hostKeyReceived.complete();
         final fp = utf8.decode(fingerprintBytes);
         _lastFp = fp;
         final info = ResearchHostKeyInfo(fingerprintSha256: fp, keyType: type);
@@ -187,26 +210,32 @@ class ResearchSshClientIo implements ResearchSshClient {
           ok = await onHostKeyMismatch(info, trusted);
         }
         if (!hostKeyChecked.isCompleted) hostKeyChecked.complete();
-        return ok;
+        return ok && !connectionDone.isCompleted;
       },
     );
+    // disconnect() must own and close the transport even before auth finishes.
+    _client = client;
 
+    var awaitingHostKey = true;
     try {
-      // Wait for the fingerprint decision first: it can take longer than
-      // connectTimeout while the user reads the dialog. If the connection
-      // dies before the key is ever presented, surface that error instead of
-      // waiting for a confirmation that can never come. Only the actual
-      // authentication handshake is bounded by connectTimeout.
-      await Future.any<void>([
-        hostKeyChecked.future,
-        client.authenticated.catchError((Object e) => throw e),
-      ]);
-      await client.authenticated.timeout(connectTimeout);
+      await whileConnecting(
+        Future.any<void>([hostKeyReceived.future, client.authenticated]),
+      ).timeout(connectTimeout);
+      awaitingHostKey = false;
+      await whileConnecting(
+        Future.any<void>([hostKeyChecked.future, client.authenticated]),
+      );
+      await whileConnecting(client.authenticated).timeout(connectTimeout);
     } on TimeoutException {
       client.close();
-      throw ResearchSshException('认证超时');
+      await socket.close();
+      if (identical(_client, client)) _client = null;
+      throw ResearchSshException(awaitingHostKey ? 'SSH 握手超时' : '认证超时');
     } catch (e) {
       client.close();
+      await socket.close();
+      if (identical(_client, client)) _client = null;
+      if (e is ResearchSshException) rethrow;
       final msg = e.toString().toLowerCase();
       if (msg.contains('hostkey') || msg.contains('host key')) {
         throw ResearchSshException('主机密钥验证失败或已取消');
@@ -219,37 +248,70 @@ class ResearchSshClientIo implements ResearchSshClient {
 
     late final SSHSession shell;
     try {
-      shell = await client
-          .shell(
-            pty: SSHPtyConfig(
-              type: 'xterm-256color',
-              width: cols,
-              height: rows,
-            ),
-          )
-          .timeout(connectTimeout);
+      shell = await whileConnecting(
+        client.execute(
+          _interactiveShellCommand,
+          pty: SSHPtyConfig(type: 'xterm-256color', width: cols, height: rows),
+        ),
+      ).timeout(connectTimeout);
     } on TimeoutException {
       client.close();
+      await socket.close();
+      if (identical(_client, client)) _client = null;
       throw ResearchSshException('启动远程 shell 超时');
-    } catch (_) {
+    } catch (e) {
       client.close();
+      await socket.close();
+      if (identical(_client, client)) _client = null;
+      if (e is ResearchSshException) rethrow;
       throw ResearchSshException('无法启动远程 shell');
     }
 
-    _client = client;
     _shell = shell;
-    _connected = true;
+    final ttyReady = Completer<void>();
+    var startupOutput = '';
+
+    void failStartup() {
+      if (!ttyReady.isCompleted) {
+        ttyReady.completeError(ResearchSshException('远程终端在 TTY 初始化完成前关闭'));
+      }
+    }
 
     _subs.add(
       shell.stdout.listen(
         (data) {
-          _emitStdout(data);
+          if (ttyReady.isCompleted) {
+            _emitStdout(data);
+            return;
+          }
+          // Latin-1 is a reversible byte mapping here, not a terminal text
+          // decoder. UTF-8 characters may span packets around the marker.
+          startupOutput += latin1.decode(data);
+          final start = startupOutput.indexOf(_ttyMarker);
+          if (start < 0) return;
+          final end = startupOutput.indexOf('\x1f', start + _ttyMarker.length);
+          if (end < 0) return;
+          final tty = startupOutput.substring(start + _ttyMarker.length, end);
+          if (!tty.startsWith('/dev/')) {
+            ttyReady.completeError(ResearchSshException('远程终端未返回有效 TTY'));
+            return;
+          }
+          _interactiveTty = tty;
+          _emitStdout(
+            latin1.encode(
+              startupOutput.substring(0, start) +
+                  startupOutput.substring(end + 1),
+            ),
+          );
+          startupOutput = '';
+          ttyReady.complete();
         },
         onError: (Object e) {
           // A channel error means the session is gone even if TCP is not.
           // Forward it through the same done-path the controller listens on —
           // swallowing it would leave the UI staring at a dead shell.
           debugPrint('research ssh stdout channel error: $e');
+          failStartup();
           _markChannelClosed();
         },
       ),
@@ -261,21 +323,40 @@ class ResearchSshClientIo implements ResearchSshClient {
         },
         onError: (Object e) {
           debugPrint('research ssh stderr channel error: $e');
+          failStartup();
           _markChannelClosed();
         },
       ),
     );
     unawaited(
       shell.done
-          .then((_) => _markChannelClosed())
-          .catchError((_) => _markChannelClosed()),
+          .then((_) {
+            failStartup();
+            _markChannelClosed();
+          })
+          .catchError((_) {
+            failStartup();
+            _markChannelClosed();
+          }),
     );
+    try {
+      await whileConnecting(ttyReady.future).timeout(connectTimeout);
+      if (connectionDone.isCompleted) throw ResearchSshException('连接已取消');
+      _connected = true;
+    } on TimeoutException {
+      await _teardown(closeStreams: false);
+      throw ResearchSshException('获取远程终端 TTY 超时');
+    } catch (_) {
+      await _teardown(closeStreams: false);
+      rethrow;
+    }
   }
 
   /// The interactive channel is gone: tear down the connected state and
   /// complete [done] so upstream disconnects instead of hanging on a corpse.
   void _markChannelClosed() {
     _connected = false;
+    _interactiveTty = null;
     if (!(_done?.isCompleted ?? true)) _done?.complete();
   }
 
@@ -323,7 +404,10 @@ class ResearchSshClientIo implements ResearchSshClient {
       }
       final stdoutText = utf8.decode(out.takeBytes(), allowMalformed: true);
       final stderrText = utf8.decode(err.takeBytes(), allowMalformed: true);
-      if (session.exitCode != null && session.exitCode != 0) {
+      // A closed channel without an exit status is an unknown outcome, not a
+      // successful command. In particular, never let cleanup/reporting commands
+      // claim success when the transport disappeared before exit-status arrived.
+      if (session.exitCode != 0) {
         throw ResearchSshExecException(
           exitCode: session.exitCode,
           stdoutText: stdoutText,
@@ -368,6 +452,7 @@ class ResearchSshClientIo implements ResearchSshClient {
 
   Future<void> _teardown({required bool closeStreams}) async {
     _connected = false;
+    _interactiveTty = null;
     for (final s in _subs) {
       await s.cancel();
     }

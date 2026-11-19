@@ -33,9 +33,39 @@ mixin ChatMutations on _ChatControllerBase {
   ) {
     final message = _messageById(convoId, msgId);
     if (message == null) return;
-    final created = message.searchActivities
+    final legacyKind = switch (call.name) {
+      'web_search' => SearchActivityKind.search,
+      'fetch_url' => SearchActivityKind.fetch,
+      'analyze_image' => SearchActivityKind.vision,
+      'generate_image' => SearchActivityKind.image,
+      'inspect_document' ||
+      'edit_document' ||
+      'convert_document' => SearchActivityKind.document,
+      _ => null,
+    };
+    final candidates = message.searchActivities
         .where((a) => !priorIds.contains(a.id))
         .toList();
+    final exact = candidates
+        .where(
+          (a) =>
+              (call.id != null && a.id == call.id) ||
+              (a.toolName == call.name &&
+                  a.toolArguments == call.argumentsJson),
+        )
+        .toList();
+    // Older executors did not stamp tool metadata when they started an
+    // activity. Match their kind only after exact call identity/name+arguments
+    // matching, so a search result cannot be attached to a later fetch step.
+    final created = exact.isNotEmpty
+        ? exact
+        : candidates
+              .where(
+                (a) =>
+                    (legacyKind != null && a.kind == legacyKind) ||
+                    (a.kind == SearchActivityKind.mcp && a.query == call.name),
+              )
+              .toList();
     final activity = created.isEmpty
         ? SearchActivity(
             kind: SearchActivityKind.mcp,

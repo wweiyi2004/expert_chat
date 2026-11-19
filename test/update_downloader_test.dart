@@ -1,5 +1,5 @@
+import 'dart:async';
 import 'dart:io';
-
 import 'package:dio/dio.dart';
 import 'package:expert_chat/domain/update/update_downloader.dart';
 import 'package:flutter/services.dart';
@@ -31,20 +31,29 @@ void main() {
     } catch (_) {}
   });
 
-  File partialFile() => File(
+  File targetFile() => File(
     '${root.path}${Platform.pathSeparator}tmp'
     '${Platform.pathSeparator}expert-chat-v2.1.0.apk',
   );
 
-  test('cancel removes the partially downloaded file', () async {
+  File partialFile() => File('${targetFile().path}.part');
+
+  Future<void> seedOldTarget() async {
+    await targetFile().create(recursive: true);
+    await targetFile().writeAsBytes(const [0x50, 0x4b, 3, 4, 1]);
+  }
+
+  test('cancel removes only .part and preserves the old target', () async {
+    await seedOldTarget();
     final downloader = UpdateDownloader(
-      dio: _WritePartialThenThrowDio(
-        DioException(
+      dio: _FakeDio((savePath) async {
+        await File(savePath).writeAsBytes(const [1, 2, 3]);
+        throw DioException(
           requestOptions: RequestOptions(path: 'https://example/update.apk'),
           type: DioExceptionType.cancel,
           error: '用户取消',
-        ),
-      ),
+        );
+      }),
     );
 
     await expectLater(
@@ -55,35 +64,95 @@ void main() {
       throwsA(isA<DioException>()),
     );
 
-    // 取消后残留的半成品文件必须被清理,而不是留在下载目录。
     await _expectFileGone(partialFile());
+    expect(await targetFile().readAsBytes(), const [0x50, 0x4b, 3, 4, 1]);
   });
 
-  test('a failed download does not leave a partial file behind', () async {
-    final downloader = UpdateDownloader(
-      dio: _WritePartialThenThrowDio(
-        DioException(
-          requestOptions: RequestOptions(path: 'https://example/update.apk'),
-          type: DioExceptionType.connectionTimeout,
+  test('failed and invalid downloads never replace the old target', () async {
+    for (final invalidPackage in [false, true]) {
+      await seedOldTarget();
+      final downloader = UpdateDownloader(
+        dio: _FakeDio((savePath) async {
+          await File(savePath).writeAsBytes(
+            invalidPackage ? const [60, 104, 116, 109] : const [1, 2, 3],
+          );
+          if (!invalidPackage) {
+            throw DioException(
+              requestOptions: RequestOptions(
+                path: 'https://example/update.apk',
+              ),
+              type: DioExceptionType.connectionTimeout,
+            );
+          }
+        }),
+      );
+
+      await expectLater(
+        downloader.download(
+          url: 'https://example/update.apk',
+          fileName: 'expert-chat-v2.1.0.apk',
         ),
-      ),
+        throwsA(anything),
+      );
+
+      await _expectFileGone(partialFile());
+      expect(await targetFile().readAsBytes(), const [0x50, 0x4b, 3, 4, 1]);
+    }
+  });
+
+  test('validated .part is promoted over the old target', () async {
+    await seedOldTarget();
+    final savePaths = <String>[];
+    final downloader = UpdateDownloader(
+      dio: _FakeDio((savePath) async {
+        savePaths.add(savePath);
+        await File(savePath).writeAsBytes(const [0x50, 0x4b, 3, 4, 2, 3]);
+      }),
     );
+
+    final path = await downloader.download(
+      url: 'https://example/update.apk',
+      fileName: 'expert-chat-v2.1.0.apk',
+    );
+
+    expect(savePaths.single, partialFile().path);
+    expect(path, targetFile().path);
+    expect(await targetFile().readAsBytes(), const [0x50, 0x4b, 3, 4, 2, 3]);
+    expect(await partialFile().exists(), isFalse);
+  });
+
+  test('the same target cannot be downloaded concurrently', () async {
+    final started = Completer<void>();
+    final release = Completer<void>();
+    final first =
+        UpdateDownloader(
+          dio: _FakeDio((savePath) async {
+            await File(savePath).writeAsBytes(const [0x50, 0x4b, 3, 4, 9]);
+            started.complete();
+            await release.future;
+          }),
+        ).download(
+          url: 'https://example/update.apk',
+          fileName: 'expert-chat-v2.1.0.apk',
+        );
+    await started.future;
 
     await expectLater(
-      downloader.download(
-        url: 'https://example/update.apk',
+      UpdateDownloader(
+        dio: _FakeDio((_) async => fail('concurrent download reached Dio')),
+      ).download(
+        url: 'https://example/other.apk',
         fileName: 'expert-chat-v2.1.0.apk',
       ),
-      throwsA(isA<DioException>()),
+      throwsA(isA<StateError>()),
     );
 
-    await _expectFileGone(partialFile());
+    release.complete();
+    expect(await first, targetFile().path);
+    expect(await targetFile().readAsBytes(), const [0x50, 0x4b, 3, 4, 9]);
   });
 }
 
-/// Polls for the file to disappear. On Windows a freshly written file can be
-/// transiently locked (antivirus scan), so a single immediate check is flaky
-/// when the machine is under load; a broken cleanup still fails the poll.
 Future<void> _expectFileGone(File file) async {
   for (var i = 0; i < 100; i++) {
     if (!file.existsSync()) return;
@@ -92,15 +161,13 @@ Future<void> _expectFileGone(File file) async {
   fail('partial file was not removed: ${file.path}');
 }
 
-/// Simulates an interrupted download: writes a partial file to [savePath] and
-/// then throws without cleaning it up (the behavior of older dio releases).
-class _WritePartialThenThrowDio with DioMixin implements Dio {
-  _WritePartialThenThrowDio(this.error) {
+class _FakeDio with DioMixin implements Dio {
+  _FakeDio(this.handler) {
     options = BaseOptions();
     httpClientAdapter = _UnusedAdapter();
   }
 
-  final DioException error;
+  final Future<void> Function(String savePath) handler;
 
   @override
   Future<Response> download(
@@ -117,15 +184,11 @@ class _WritePartialThenThrowDio with DioMixin implements Dio {
   }) async {
     final file = File(savePath as String);
     await file.create(recursive: true);
-    final raf = await file.open(mode: FileMode.write);
-    await raf.writeFrom([1, 2, 3]);
-    await raf.close();
-    throw error;
+    await handler(file.path);
+    return Response(requestOptions: RequestOptions(path: urlPath));
   }
 }
 
-/// Never reached: [_WritePartialThenThrowDio.download] throws before the
-/// request pipeline runs, so this adapter only needs to satisfy the field.
 class _UnusedAdapter implements HttpClientAdapter {
   @override
   void close({bool force = false}) {}

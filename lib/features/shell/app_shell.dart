@@ -12,6 +12,7 @@ import '../../state/chat_controller.dart';
 import '../../state/research_mode_fx.dart';
 import '../../state/settings_controller.dart';
 import '../chat/chat_page.dart';
+import '../chat/css_chat_pane.dart';
 import '../chat/pending_share.dart';
 import '../research/research_mode_ripple.dart';
 import '../research/research_terminal_page.dart';
@@ -172,6 +173,7 @@ class _AppShellState extends ConsumerState<AppShell>
         builder: (context, constraints) {
           final useRail =
               constraints.maxWidth >= WorkspaceBreakpoints.shellRail;
+          final pageOwnsSidebar = CssChatPane.supported && selected == ShellTab.chat;
           final stack = IndexedStack(
             index: stackIndex,
             children: [
@@ -185,7 +187,7 @@ class _AppShellState extends ConsumerState<AppShell>
                       researchOn: researchOn,
                       studyOn: studyOn,
                       creationOn: creationOn,
-                      desktopShell: useRail,
+                      desktopShell: useRail && !CssChatPane.supported,
                     ),
                   ),
                 ),
@@ -196,10 +198,13 @@ class _AppShellState extends ConsumerState<AppShell>
               ? Scaffold(
                   body: Row(
                     children: [
+                      if (!pageOwnsSidebar) ...[
                       AnimatedContainer(
                         duration: const Duration(milliseconds: 180),
                         curve: Curves.easeOutCubic,
-                        width: _desktopSidebarExpanded ? 288 : 64,
+                        width: _desktopSidebarExpanded
+                            ? WorkspacePaneDefaults.historyWidth
+                            : WorkspacePaneDefaults.historyCollapsed,
                         child: _desktopSidebarExpanded
                             ? ChatWorkspaceSidebar(
                                 onCollapse: () => setState(
@@ -229,6 +234,7 @@ class _AppShellState extends ConsumerState<AppShell>
                         width: 1,
                         color: scheme.outlineVariant.withValues(alpha: 0.85),
                       ),
+                      ],
                       Expanded(child: stack),
                     ],
                   ),
@@ -240,16 +246,22 @@ class _AppShellState extends ConsumerState<AppShell>
                   resizeToAvoidBottomInset: selected != ShellTab.terminal,
                   body: stack,
                   bottomNavigationBar:
-                      MediaQuery.viewInsetsOf(context).bottom > 0
+                      // §08 底栏: the chat page hides the bottom bar on phones —
+                      // the drawer is the navigation there, and showing both put
+                      // two nav systems on one screen. §09 also asks the composer
+                      // to keep its reading position when the keyboard opens,
+                      // which is why the bar is hidden while the IME is up too.
+                      MediaQuery.viewInsetsOf(context).bottom > 0 ||
+                          selected.navigationTab == ShellTab.chat
                       ? null
                       : NavigationBar(
                           selectedIndex: navIndex,
                           onDestinationSelected: (i) => ref
                               .read(shellTabProvider.notifier)
                               .set(visible[i]),
-                          backgroundColor: scheme.surfaceContainer.withValues(
-                            alpha: 0.96,
-                          ),
+                          // §02: panels sit on --app-panel; a 96% overlay made
+                          // the bar read as a floating sheet over the page.
+                          backgroundColor: scheme.surfaceContainer,
                           indicatorColor: scheme.primaryContainer.withValues(
                             alpha: 0.85,
                           ),
@@ -307,7 +319,7 @@ class _CompactWorkspaceRail extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Material(
-      color: scheme.surfaceContainerLow.withValues(alpha: 0.96),
+      color: scheme.surfaceContainer,
       child: SafeArea(
         child: Column(
           children: [
@@ -318,14 +330,10 @@ class _CompactWorkspaceRail extends StatelessWidget {
               icon: const Icon(Icons.menu_rounded),
             ),
             const SizedBox(height: 4),
-            IconButton.filled(
+            IconButton.filledTonal(
               tooltip: '新对话',
               onPressed: onNewChat,
               icon: const Icon(Icons.add_rounded),
-              style: IconButton.styleFrom(
-                backgroundColor: scheme.primary,
-                foregroundColor: scheme.onPrimary,
-              ),
             ),
             const SizedBox(height: 12),
             for (final tab in visible.where((tab) => tab != ShellTab.settings))

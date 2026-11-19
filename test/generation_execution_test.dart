@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:expert_chat/data/task_budget_prefs.dart';
@@ -144,25 +145,50 @@ void main() {
   );
 
   test(
-    'a failing tool unwinds execution state and does not run later calls',
+    'a failing tool becomes an unknown-outcome reply and skips its batch',
     () async {
       final execution = GenerationExecution()..tryStart();
       addTearDown(execution.dispose);
       var calls = 0;
-      await expectLater(
-        ToolCallRunner(execution).run(
-          calls: [_call('a'), _call('b')],
-          maxCalls: 4,
-          cancelToken: CancelToken(),
-          execute: (_) {
-            calls++;
-            throw StateError('failed');
-          },
-        ),
-        throwsStateError,
+      final replies = await ToolCallRunner(execution).run(
+        calls: [_call('a'), _call('b')],
+        maxCalls: 4,
+        cancelToken: CancelToken(),
+        execute: (_) {
+          calls++;
+          throw StateError('failed');
+        },
       );
       expect(calls, 1);
+      expect(replies.map((r) => r.toolCallId), ['a', 'b']);
+      final first = jsonDecode(replies.first.content) as Map;
+      expect(first['ok'], isFalse);
+      expect(first['execution_outcome'], 'unknown');
+      expect(first['error'], contains('failed'));
+      expect(replies.last.content, startsWith('未执行：'));
       expect(execution.isExecutingTool, isFalse);
     },
   );
+
+  test('cancellation inside a tool still propagates', () async {
+    final execution = GenerationExecution()..tryStart();
+    addTearDown(execution.dispose);
+    final token = CancelToken();
+    await expectLater(
+      ToolCallRunner(execution).run(
+        calls: [_call('a')],
+        maxCalls: 4,
+        cancelToken: token,
+        execute: (_) {
+          token.cancel('stop');
+          throw DioException.requestCancelled(
+            requestOptions: RequestOptions(),
+            reason: 'stop',
+          );
+        },
+      ),
+      throwsA(isA<DioException>()),
+    );
+    expect(execution.isExecutingTool, isFalse);
+  });
 }

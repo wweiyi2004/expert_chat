@@ -160,6 +160,20 @@ class OpenAiCompatibleProvider implements LlmProvider {
       );
     }
 
+    // A login page or an HTML error page must never be consumed as an empty
+    // SSE answer. This check happens before the body is replayed through the
+    // Chat Completions parser, so a misconfigured endpoint cannot look like a
+    // successful generation with no content.
+    final contentType =
+        response.headers.value(Headers.contentTypeHeader)?.toLowerCase() ?? '';
+    if (contentType.contains('text/html') ||
+        contentType.contains('application/xhtml+xml')) {
+      throw FormatException(
+        '服务返回了网页（HTTP ${response.statusCode ?? 200}），不是模型流式接口。'
+        '请检查 Base URL、/v1 等版本路径和 Chat Completions 接口协议。',
+      );
+    }
+
     // allowMalformed: a connection dropped mid-multibyte-character leaves a
     // half sequence; strict utf8 would throw a FormatException that escapes the
     // `on DioException` handler below and surfaces as a raw crash. Lenient

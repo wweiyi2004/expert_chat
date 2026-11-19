@@ -13,6 +13,7 @@ import 'db/app_database.dart';
 import 'library_file_store.dart';
 import 'library_paths.dart';
 import 'memory_repository.dart';
+import 'study_repository.dart' show decodeStudyEntityPayload;
 
 /// Restore is additive. Existing database rows/files are never overwritten.
 /// Memory/preferences are covered by a durable undo journal and a SQL commit
@@ -27,6 +28,7 @@ class FullBackupService {
   bool _busy = false;
   static const _uuid = Uuid();
   static const _codec = MemoryMarkdownCodec();
+  static const maxRecords = 100000;
   static const tableNames = [
     'projects',
     'character_cards',
@@ -64,8 +66,19 @@ class FullBackupService {
     final tables = <String, dynamic>{};
     await db.transaction(() async {
       var approximateBytes = 0;
+      var rowCount = 0;
       for (final name in tableNames) {
         final rows = await db.customSelect('SELECT * FROM "$name"').get();
+        rowCount += rows.length;
+        _checkRecordCount(rowCount);
+        if (name == 'study_entities') {
+          for (final row in rows) {
+            decodeStudyEntityPayload(
+              row.read<String>('id'),
+              row.read<String>('payload_json'),
+            );
+          }
+        }
         tables[name] = [for (final row in rows) row.data];
         approximateBytes += utf8.encode(jsonEncode(tables[name])).length;
         if (approximateBytes > BackupCodec.maxBytes) {
@@ -151,7 +164,7 @@ class FullBackupService {
       final rows = tables[name];
       if (rows is! List) throw const FormatException('备份数据表格式错误。');
       rowCount += rows.length;
-      if (rowCount > 100000) throw const FormatException('备份记录数超过 100000 条。');
+      _checkRecordCount(rowCount);
       final keys = <String>{};
       for (final row in rows) {
         if (row is! Map<String, dynamic> ||
@@ -176,12 +189,18 @@ class FullBackupService {
         }
         for (final entry in row.entries) {
           if (entry.key.endsWith('_json') && entry.value != null) {
+            if (name == 'study_entities' && entry.key == 'payload_json') {
+              decodeStudyEntityPayload(
+                row['id'] as String,
+                entry.value as String,
+              );
+              continue;
+            }
             final decoded = jsonDecode(entry.value as String);
             final object = {
               'active_children_json',
               'long_task_json',
               'turn_skill_json',
-              'payload_json',
             }.contains(entry.key);
             if (object ? decoded is! Map : decoded is! List) {
               throw FormatException('备份字段 ${entry.key} 的 JSON 类型错误。');
@@ -466,6 +485,12 @@ class FullBackupService {
       return await action();
     } finally {
       _busy = false;
+    }
+  }
+
+  static void _checkRecordCount(int count) {
+    if (count > maxRecords) {
+      throw const FormatException('备份记录数超过 $maxRecords 条。');
     }
   }
 }

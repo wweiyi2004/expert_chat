@@ -286,6 +286,28 @@ class FakeSettings extends SettingsController {
   }
 }
 
+/// Settings that keep the device's own speech recogniser in play.
+///
+/// The default [FakeSettings] uses an official DeepSeek endpoint, which since
+/// the `officialDeepSeekSpeech()` change means voice input routes to the MiMo
+/// cloud ASR instead of the platform recogniser. Tests that inject a
+/// [FakeSpeechInputService] are exercising the *system* path, so they need a
+/// provider that does not claim the official speech capability.
+class FakeSystemSpeechSettings extends FakeSettings {
+  @override
+  Future<SettingsState> build() async {
+    final base = await super.build();
+    final profile = ProviderProfile(
+      name: 'Local',
+      baseUrl: 'https://api.example.com',
+      chatModel: KnownModels.chat,
+      reasonerModel: KnownModels.reasoner,
+      models: const [KnownModels.chat, KnownModels.reasoner],
+    );
+    return base.copyWith(profiles: [profile], activeProfileId: profile.id);
+  }
+}
+
 /// Settings with the factory chat-skill catalog so [_generate] can route.
 class FakeChatSkillSettings extends FakeSettings {
   @override
@@ -885,6 +907,8 @@ class InMemoryLibraryFileStore extends LibraryFileStore {
 }
 
 /// In-memory Drift DB for story repos in unit tests (no path_provider).
+late SharedPreferences _widgetTestPrefs;
+
 ProviderContainer _container(
   LlmProvider llm,
   InMemoryRepo repo, {
@@ -905,6 +929,7 @@ ProviderContainer _container(
       llmProvider.overrideWithValue(llm),
       if (jevClient != null) jevClientProvider.overrideWithValue(jevClient),
       conversationRepositoryProvider.overrideWithValue(repo),
+      sharedPrefsProvider.overrideWithValue(_widgetTestPrefs),
       settingsControllerProvider.overrideWith(settingsBuilder),
       appDatabaseProvider.overrideWithValue(db),
       libraryFileStoreProvider.overrideWithValue(InMemoryLibraryFileStore()),
@@ -933,6 +958,11 @@ ProviderContainer _container(
 }
 
 void main() {
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    _widgetTestPrefs = await SharedPreferences.getInstance();
+  });
+
   test('ChatMessage round-trips through JSON with new fields', () {
     final msg = ChatMessage(
       role: MessageRole.assistant,
@@ -1056,6 +1086,73 @@ void main() {
     expect(assistant.content, '这是可见正文。');
     expect(assistant.reasoning, '先分析一下。');
   });
+
+  for (final reason in ['content_filter', 'incomplete']) {
+    test('unfinished reasoning is not promoted: $reason', () async {
+      final llm = FakeLlmProvider([
+        ChatChunk(reasoningDelta: '未完成的推理', finishReason: reason),
+      ]);
+      final c = _container(llm, InMemoryRepo());
+      addTearDown(c.dispose);
+      await c.read(chatControllerProvider.future);
+      await c.read(chatControllerProvider.notifier).sendMessage('请回答');
+
+      final state = c.read(chatControllerProvider).requireValue;
+      final assistant = state.current!.activePath.last;
+      expect(assistant.content, isEmpty);
+      expect(assistant.reasoning, '未完成的推理');
+      expect(state.error, contains(reason));
+    });
+  }
+
+  for (final reasoningOnly in [true, false]) {
+    test(
+      'tool preamble does not mask an empty final round: $reasoningOnly',
+      () async {
+        final llm = FakeLlmProvider(
+          const [],
+          scriptedChunks: [
+            const [
+              ChatChunk(contentDelta: '先查询'),
+              ChatChunk(
+                toolCalls: [
+                  ToolCall(
+                    index: 0,
+                    id: 'call-1',
+                    name: 'not_a_real_tool',
+                    argumentsJson: '{}',
+                  ),
+                ],
+                finishReason: 'tool_calls',
+              ),
+            ],
+            [
+              ChatChunk(
+                reasoningDelta: reasoningOnly ? '最终答案：42' : null,
+                finishReason: 'stop',
+              ),
+            ],
+          ],
+        );
+        final c = _container(llm, InMemoryRepo());
+        addTearDown(c.dispose);
+        await c.read(chatControllerProvider.future);
+        await c.read(chatControllerProvider.notifier).sendMessage('请回答');
+
+        final assistant = c
+            .read(chatControllerProvider)
+            .requireValue
+            .current!
+            .activePath
+            .last;
+        expect(llm.callCount, 2);
+        expect(
+          assistant.content,
+          '先查询\n\n${reasoningOnly ? '42' : '模型未能输出有效回复，请重试。'}',
+        );
+      },
+    );
+  }
 
   test('output-limit reasoning is not promoted as a final answer', () async {
     final llm = FakeLlmProvider([
@@ -1771,7 +1868,7 @@ void main() {
         .current!
         .activePath
         .last;
-    expect(assistant.content, 'final answer');
+    expect(assistant.content, 'need to search\n\nfinal answer');
     // Both rounds' reasoning spans (~120ms each) must be counted, not just
     // the first round's.
     expect(assistant.thinkingMillis, greaterThanOrEqualTo(200));
@@ -4132,6 +4229,7 @@ void main() {
           FakeLlmProvider(const []),
           InMemoryRepo(),
           speechInputService: speech,
+          settingsBuilder: FakeSystemSpeechSettings.new,
         );
         addTearDown(c.dispose);
         await _pumpChat(tester, c);
@@ -4191,6 +4289,7 @@ void main() {
         FakeLlmProvider(const []),
         InMemoryRepo(),
         speechInputService: speech,
+        settingsBuilder: FakeSystemSpeechSettings.new,
       );
       addTearDown(c.dispose);
       await _pumpChat(tester, c);
@@ -4216,6 +4315,7 @@ void main() {
         FakeLlmProvider(const []),
         InMemoryRepo(),
         speechInputService: speech,
+        settingsBuilder: FakeSystemSpeechSettings.new,
       );
       addTearDown(c.dispose);
       await _pumpChat(tester, c);
@@ -4241,7 +4341,12 @@ void main() {
     ) async {
       final llm = FakeLlmProvider([const ChatChunk(contentDelta: '收到')]);
       final speech = FakeSpeechInputService();
-      final c = _container(llm, InMemoryRepo(), speechInputService: speech);
+      final c = _container(
+        llm,
+        InMemoryRepo(),
+        speechInputService: speech,
+        settingsBuilder: FakeSystemSpeechSettings.new,
+      );
       addTearDown(c.dispose);
       await _pumpChat(tester, c);
 
@@ -4278,6 +4383,7 @@ void main() {
         FakeLlmProvider(const []),
         InMemoryRepo(),
         speechInputService: speech,
+        settingsBuilder: FakeSystemSpeechSettings.new,
       );
       addTearDown(c.dispose);
       await _pumpChat(tester, c);
@@ -4335,6 +4441,7 @@ void main() {
         FakeLlmProvider(const []),
         InMemoryRepo(),
         speechInputService: speech,
+        settingsBuilder: FakeSystemSpeechSettings.new,
       );
       addTearDown(c.dispose);
       await _pumpChat(tester, c);
@@ -4398,7 +4505,7 @@ void main() {
       await _pumpChat(tester, c);
 
       // Fresh conversation → empty state visible.
-      expect(find.text('开始一段对话'), findsOneWidget);
+      expect(find.text('今天想聊点什么？'), findsOneWidget);
 
       await tester.enterText(find.byType(TextField).first, 'hi');
       await tester.tap(find.byTooltip('发送'));
@@ -4413,7 +4520,7 @@ void main() {
           .last;
       expect(assistant.content, 'hello there');
       // The message list replaced the empty state.
-      expect(find.text('开始一段对话'), findsNothing);
+      expect(find.text('今天想聊点什么？'), findsNothing);
     });
 
     testWidgets('深度思考 chip toggles deep-think state', (tester) async {

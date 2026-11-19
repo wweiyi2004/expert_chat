@@ -274,20 +274,44 @@ mixin ChatTurns on ChatMedia {
     LongTaskState task, {
     String? content,
   }) async {
-    final index = _s.conversations.indexWhere((c) => c.id == convoId);
-    if (index < 0) return;
-    final convo = _s.conversations[index];
-    final messages = [
-      for (final message in convo.messages)
-        if (message.id == assistantId)
-          message.copyWith(content: content ?? message.content, longTask: task)
-        else
-          message,
-    ];
-    _set(
-      _s.copyWith(conversations: _replace(convo.copyWith(messages: messages))),
-    );
-    await _persistence.persistSafely(convoId);
+    Conversation? current() =>
+        _s.conversations.where((c) => c.id == convoId).firstOrNull;
+    final durableRetry =
+        task.status == LongTaskStatus.preparing &&
+        task.providerProfileId.trim().isNotEmpty;
+    while (ref.mounted) {
+      final convo = current();
+      if (convo == null || !convo.messages.any((m) => m.id == assistantId)) {
+        return;
+      }
+      final updated = convo.copyWith(
+        messages: [
+          for (final message in convo.messages)
+            if (message.id == assistantId)
+              message.copyWith(
+                content: content ?? message.content,
+                longTask: task,
+              )
+            else
+              message,
+        ],
+      );
+      if (durableRetry) {
+        // The attempt must be durable before it can upload. Concurrent edits
+        // can queue full saves of the previous attempt while this write waits;
+        // rebase and queue behind them rather than publishing a stale snapshot.
+        await _persistence.enqueueWrite(
+          () => ref
+              .read(conversationRepositoryProvider)
+              .saveConversation(updated),
+        );
+        if (!ref.mounted) return;
+        if (!identical(current(), convo)) continue;
+      }
+      _set(_s.copyWith(conversations: _replace(updated)));
+      if (!durableRetry) await _persistence.persistSafely(convoId);
+      return;
+    }
   }
 
   Future<void> cancelLongTask(String convoId, String assistantId) =>

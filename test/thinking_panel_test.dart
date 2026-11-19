@@ -84,6 +84,41 @@ void main() {
     expect(find.text('已保存的正文'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('finished search opens a result list from the step', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ThinkingPanel(
+            reasoning: '',
+            isStreaming: false,
+            activities: [
+              SearchActivity(
+                kind: SearchActivityKind.search,
+                query: '华科图书馆',
+                status: SearchActivityStatus.done,
+                resultCount: 1,
+                items: const [
+                  SearchActivityItem(
+                    title: '华中科技大学',
+                    url: 'https://www.hust.edu.cn',
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('搜索到 1 个网页'));
+    await tester.pumpAndSettle();
+    expect(find.text('搜索结果'), findsOneWidget);
+    expect(find.text('华中科技大学'), findsWidgets);
+    expect(find.text('www.hust.edu.cn'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('running search and image steps never claim completion', (
     tester,
   ) async {
@@ -168,4 +203,60 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  // Design §08「字号」: body text follows TextScalePref, the thinking chain and
+  // tool rows do not — they stay at 13 so the timeline does not fold into
+  // several lines at large text sizes. This pins both halves: the panel's own
+  // text must not grow, and text layered above/inline beside it still must.
+  testWidgets('thinking chain ignores text scaling while body text follows it', (
+    tester,
+  ) async {
+    final step = SearchActivity(
+      kind: SearchActivityKind.search,
+      query: '华科图书馆',
+      status: SearchActivityStatus.done,
+      resultCount: 1,
+    );
+
+    Future<Size> measureAt(double scale, {required bool panel}) async {
+      await tester.pumpWidget(
+        MediaQuery(
+          data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+          child: MaterialApp(
+            home: Scaffold(
+              body: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ThinkingPanel(
+                    reasoning: '先看看馆藏分布，再核对开放时间。',
+                    isStreaming: false,
+                    thinkingMillis: 12000,
+                    activities: [step],
+                  ),
+                  if (!panel) const Text('正文段落', style: TextStyle(fontSize: 13)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final finder = panel
+          ? find.text('已思考 · 用时 12 秒')
+          : find.text('正文段落');
+      return tester.getSize(finder);
+    }
+
+    final panelMedium = await measureAt(1.0, panel: true);
+    final panelLarge = await measureAt(1.24, panel: true);
+    final bodyMedium = await measureAt(1.0, panel: false);
+    final bodyLarge = await measureAt(1.24, panel: false);
+
+    // The chain is pinned: identical width at 1.0 and 1.24 would be too strict
+    // for a text run of the same string, so compare height, which moves with
+    // font size and is not affected by horizontal layout.
+    expect(panelLarge.height, closeTo(panelMedium.height, 0.01));
+    expect(bodyLarge.height, greaterThan(bodyMedium.height));
+    expect(tester.takeException(), isNull);
+  });
 }

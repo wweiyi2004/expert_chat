@@ -115,7 +115,38 @@ class ResponsesApiProvider implements LlmProvider {
     // the same search panel row.
     final searchActivityIds = <String, String>{};
     var sawFunctionCall = false;
-    var terminal = false;
+    String? terminalFinishReason;
+
+    List<ChatChunk> consumeEvent(String? eventType, Map<String, dynamic> json) {
+      final type = eventType ?? json['type'] as String?;
+      final response = json['response'];
+      if (type == 'response.failed') {
+        final error = response is Map ? response['error'] : json['error'];
+        throw Exception(_errorFromDynamic(error) ?? 'Responses 请求失败');
+      }
+      if (type == 'response.completed') {
+        terminalFinishReason = 'stop';
+      } else if (type == 'response.incomplete') {
+        final details = response is Map ? response['incomplete_details'] : null;
+        terminalFinishReason = switch (details is Map
+            ? details['reason']
+            : null) {
+          'max_output_tokens' => 'max_output_tokens',
+          'content_filter' => 'content_filter',
+          _ => 'incomplete',
+        };
+      }
+      return _handleEvent(
+        eventType: eventType,
+        json: json,
+        outputItems: outputItems,
+        functionDrafts: functionDrafts,
+        citations: citations,
+        seenCitationUrls: seenCitationUrls,
+        searchActivityIds: searchActivityIds,
+        onFunctionCall: () => sawFunctionCall = true,
+      );
+    }
 
     try {
       await for (final line in byteStream) {
@@ -130,33 +161,10 @@ class ResponsesApiProvider implements LlmProvider {
           final json = _tryDecodeJson(payload);
           if (json == null) continue;
 
-          for (final chunk in _handleEvent(
-            eventType: eventType,
-            json: json,
-            outputItems: outputItems,
-            functionDrafts: functionDrafts,
-            citations: citations,
-            seenCitationUrls: seenCitationUrls,
-            searchActivityIds: searchActivityIds,
-            onFunctionCall: () => sawFunctionCall = true,
-          )) {
+          for (final chunk in consumeEvent(eventType, json)) {
             yield chunk;
           }
-
-          final type = eventType ?? json['type'] as String?;
-          if (type == 'response.completed' ||
-              type == 'response.incomplete' ||
-              type == 'response.failed') {
-            terminal = true;
-            if (type == 'response.failed') {
-              final err = json['response'] is Map
-                  ? (json['response'] as Map)['error']
-                  : json['error'];
-              final message = _errorFromDynamic(err) ?? 'Responses 请求失败';
-              throw Exception(message);
-            }
-            break;
-          }
+          if (terminalFinishReason != null) break;
           continue;
         }
 
@@ -171,20 +179,12 @@ class ResponsesApiProvider implements LlmProvider {
       }
 
       // Flush a trailing event if the server closed without a blank line.
-      if (!terminal && (pendingData.isNotEmpty || pendingEvent != null)) {
+      if (terminalFinishReason == null &&
+          (pendingData.isNotEmpty || pendingEvent != null)) {
         final payload = pendingData.join('\n');
         final json = _tryDecodeJson(payload);
         if (json != null) {
-          for (final chunk in _handleEvent(
-            eventType: pendingEvent,
-            json: json,
-            outputItems: outputItems,
-            functionDrafts: functionDrafts,
-            citations: citations,
-            seenCitationUrls: seenCitationUrls,
-            searchActivityIds: searchActivityIds,
-            onFunctionCall: () => sawFunctionCall = true,
-          )) {
+          for (final chunk in consumeEvent(pendingEvent, json)) {
             yield chunk;
           }
         }
@@ -200,7 +200,12 @@ class ResponsesApiProvider implements LlmProvider {
       );
     }
 
-    if (sawFunctionCall) {
+    if (terminalFinishReason == null) {
+      throw Exception('响应流在完成前中断，请重试。');
+    }
+    // An incomplete function call must never be executed, even if its partial
+    // arguments happen to parse. Preserve the provider's terminal reason.
+    if (sawFunctionCall && terminalFinishReason == 'stop') {
       final calls =
           functionDrafts.values
               .map((d) => d.toToolCall())
@@ -217,7 +222,7 @@ class ResponsesApiProvider implements LlmProvider {
       );
     } else {
       yield ChatChunk(
-        finishReason: 'stop',
+        finishReason: terminalFinishReason,
         citations: citations.isEmpty ? null : List.unmodifiable(citations),
         responseOutputItems: outputItems.isEmpty
             ? null
@@ -257,11 +262,13 @@ class ResponsesApiProvider implements LlmProvider {
           input.add({
             'type': 'message',
             'role': 'user',
-            'content': !message.hasImageParts
+            'content': !message.hasRichParts
                 ? message.content
                 : [
                     if (message.content.isNotEmpty)
                       {'type': 'input_text', 'text': message.content},
+                    for (final id in message.documentFileIds)
+                      {'type': 'input_file', 'file_id': id},
                     for (final id in message.imageFileIds)
                       {'type': 'input_image', 'file_id': id},
                     for (final url in message.imageDataUrls)

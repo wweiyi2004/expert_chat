@@ -18,6 +18,41 @@ void main() {
     expect(parsed?.bytes, base64Decode('AAAA'));
   });
 
+  test(
+    'layout documents use rich_layout_recognition and become file ids',
+    () async {
+      final adapter = _FilesAdapter();
+      final dio = Dio()..httpClientAdapter = adapter;
+      final client = OpenAiCompatibleFilesClient(dio: dio);
+      const config = LlmConfig(
+        baseUrl: 'https://api.deepseek.com',
+        apiKey: 'k',
+        model: 'deepseek-flash',
+      );
+      final resolved = await client.attachFileIds(
+        config: config,
+        messages: [
+          LlmRequestMessage(
+            role: MessageRole.user,
+            content: '看这份扫描件',
+            layoutDocuments: [
+              LlmLayoutDocument(
+                name: 'scan.pdf',
+                mimeType: 'application/pdf',
+                bytes: Uint8List.fromList([1, 2, 3]),
+              ),
+            ],
+          ),
+        ],
+      );
+      expect(adapter.purpose, 'rich_layout_recognition');
+      expect(resolved.single.documentFileIds, ['file-api-1']);
+      expect(resolved.single.layoutDocuments, isEmpty);
+      final parts = resolved.single.toOpenAiJson()['content'] as List;
+      expect(parts.last, {'type': 'file', 'file_id': 'file-api-1'});
+    },
+  );
+
   test('uploadBytes posts multipart /files and caches the id', () async {
     final adapter = _FilesAdapter();
     final dio = Dio()..httpClientAdapter = adapter;
@@ -158,6 +193,7 @@ void main() {
 class _FilesAdapter implements HttpClientAdapter {
   var uploadCount = 0;
   String path = '';
+  String purpose = '';
 
   @override
   void close({bool force = false}) {}
@@ -170,6 +206,10 @@ class _FilesAdapter implements HttpClientAdapter {
   ) async {
     uploadCount += 1;
     path = options.uri.path;
+    final data = options.data;
+    if (data is FormData) {
+      purpose = data.fields.firstWhere((field) => field.key == 'purpose').value;
+    }
     return ResponseBody.fromString(
       jsonEncode({
         'id': 'file-api-1',

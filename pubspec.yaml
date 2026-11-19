@@ -44,10 +44,14 @@ dependencies:
   dio: ^5.9.2
   flutter_secure_storage: ^10.3.1
   shared_preferences: ^2.5.5
+  # Application-owned atomic Windows preferences store and test fixtures.
+  shared_preferences_platform_interface: 2.4.2
+  shared_preferences_windows: 2.4.1
   path_provider: ^2.1.5
   path: ^1.9.1
   uuid: ^4.5.3
   gpt_markdown: ^1.1.7
+  markdown: ^7.3.1
 
   # M3 — markdown / links
   url_launcher: ^6.3.2
@@ -149,6 +153,7 @@ flutter:
         - asset: assets/fonts/NotoSansSC.ttf
   assets:
     - shorebird.yaml
+    - assets/chat_ui/
     # Short Edge-TTS samples used as optional clone seeds for anime-style
     # voice packs (archetypes, not copyrighted character rips).
     - assets/tts_voices/

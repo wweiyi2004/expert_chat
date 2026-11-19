@@ -446,6 +446,96 @@ data: {"type":"response.completed","response":{"id":"r1","status":"completed","o
       expect(content.last, {'type': 'input_image', 'file_id': 'file-api-abc'});
     },
   );
+
+  for (final separator in ['', '\n\n']) {
+    final ending = separator.isEmpty ? 'EOF' : 'blank separator';
+    test('Responses incomplete reason is retained at $ending', () async {
+      final adapter = _RecordingAdapter(
+        sse:
+            'event: response.output_text.delta\n'
+            'data: {"type":"response.output_text.delta","delta":"partial answer"}\n\n'
+            'event: response.incomplete\n'
+            'data: {"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"},"output":[]}}$separator',
+      );
+      final chunks =
+          await ResponsesApiProvider(dio: Dio()..httpClientAdapter = adapter)
+              .streamChat(
+                config: const LlmConfig(
+                  baseUrl: 'https://example.com',
+                  apiKey: 'test',
+                  model: 'test',
+                ),
+                messages: const [],
+              )
+              .toList();
+      expect(chunks.first.contentDelta, 'partial answer');
+      expect(chunks.last.finishReason, 'max_output_tokens');
+    });
+  }
+
+  test(
+    'Responses EOF without a terminal event is an interrupted stream',
+    () async {
+      final adapter = _RecordingAdapter(
+        sse:
+            'event: response.output_text.delta\n'
+            'data: {"type":"response.output_text.delta","delta":"partial answer"}\n\n',
+      );
+      final stream =
+          ResponsesApiProvider(
+            dio: Dio()..httpClientAdapter = adapter,
+          ).streamChat(
+            config: const LlmConfig(
+              baseUrl: 'https://example.com',
+              apiKey: 'test',
+              model: 'test',
+            ),
+            messages: const [],
+          );
+      await expectLater(
+        stream,
+        emitsInOrder([
+          isA<ChatChunk>().having(
+            (c) => c.contentDelta,
+            'partial text',
+            'partial answer',
+          ),
+          emitsError(predicate((e) => e.toString().contains('完成前中断'))),
+          emitsDone,
+        ]),
+      );
+    },
+  );
+
+  test(
+    'incomplete Responses function calls are never released for execution',
+    () async {
+      final adapter = _RecordingAdapter(
+        sse: '''
+event: response.output_item.added
+data: {"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","id":"fc1","call_id":"c1","name":"write_file","arguments":"{}"}}
+
+event: response.incomplete
+data: {"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"},"output":[]}}
+
+''',
+      );
+      final chunks =
+          await ResponsesApiProvider(dio: Dio()..httpClientAdapter = adapter)
+              .streamChat(
+                config: const LlmConfig(
+                  baseUrl: 'https://example.com',
+                  apiKey: 'test',
+                  model: 'test',
+                ),
+                messages: const [],
+              )
+              .toList();
+      expect(chunks.last.finishReason, 'max_output_tokens');
+      expect(chunks.expand((c) => c.toolCalls ?? <ToolCall>[]), isEmpty);
+      expect(chunks.last.responseOutputItems, isNotNull);
+    },
+  );
 }
 
 class _RecordingAdapter implements HttpClientAdapter {

@@ -119,6 +119,90 @@ void main() {
     return service.exportBackup();
   }
 
+  test(
+    'export and preview agree at the record limit and reject above it',
+    () async {
+      await db
+          .into(db.conversations)
+          .insert(
+            ConversationsCompanion.insert(
+              id: 'large-history',
+              updatedAt: DateTime(2026),
+            ),
+          );
+      await db.customStatement(
+        '''
+      WITH RECURSIVE seq(n) AS (
+        SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n < ?
+      )
+      INSERT INTO messages(id,convo_id,parent_id,role,content,created_at,seq)
+      SELECT 'message-' || n, 'large-history',
+             CASE WHEN n=1 THEN NULL ELSE 'message-' || (n-1) END,
+             'user', 'message content', 0, n FROM seq
+    ''',
+        [FullBackupService.maxRecords - 1],
+      );
+
+      final bytes = await service.exportBackup();
+      final preview = await service.preview(bytes);
+      expect(preview.count('messages'), FullBackupService.maxRecords - 1);
+      expect(preview.count('conversations'), 1);
+
+      await db
+          .into(db.conversations)
+          .insert(
+            ConversationsCompanion.insert(
+              id: 'one-too-many',
+              updatedAt: DateTime(2026),
+            ),
+          );
+      await expectLater(service.exportBackup(), throwsFormatException);
+      final payload = BackupCodec.decode(bytes);
+      (payload['tables']['conversations'] as List).add({
+        ...(payload['tables']['conversations'] as List).single as Map,
+        'id': 'one-too-many',
+      });
+      await expectLater(
+        service.preview(BackupCodec.encode(payload)),
+        throwsFormatException,
+      );
+    },
+  );
+
+  test(
+    'rejects missing or mismatched study payload identity before import or export',
+    () async {
+      await db
+          .into(db.studyEntities)
+          .insert(
+            StudyEntitiesCompanion.insert(
+              kind: 'course',
+              id: 'course-1',
+              payloadJson: '{"id":"course-1"}',
+              updatedAt: DateTime.utc(2026),
+            ),
+          );
+      final payload = BackupCodec.decode(await service.exportBackup());
+      final row = (payload['tables']['study_entities'] as List).single as Map;
+      for (final broken in ['{}', '{"id":"other"}']) {
+        row['payload_json'] = broken;
+        await expectLater(
+          service.preview(BackupCodec.encode(payload)),
+          throwsFormatException,
+        );
+        expect(await journal.read(), isNull);
+        await db
+            .update(db.studyEntities)
+            .write(StudyEntitiesCompanion(payloadJson: Value(broken)));
+        await expectLater(service.exportBackup(), throwsFormatException);
+        expect(
+          (await db.select(db.studyEntities).get()).single.payloadJson,
+          broken,
+        );
+      }
+    },
+  );
+
   Future<Uint8List> legacyBackup() async {
     final payload = BackupCodec.decode(await seed());
     payload['schemaVersion'] = 15;

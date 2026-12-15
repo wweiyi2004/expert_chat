@@ -224,64 +224,91 @@ class _FeatureCard extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     return Card(
       clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
-            child: Row(
-              children: [
-                Icon(icon, color: scheme.onSurfaceVariant),
-                const SizedBox(width: 14),
-                Text(
-                  title,
-                  style: text.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                if (badge != null) ...[
-                  const SizedBox(width: 8),
-                  Text(
-                    badge!,
-                    style: text.labelSmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-                const Spacer(),
-                toggle,
-              ],
-            ),
-          ),
-          if (note != null)
+      child: AnimatedSize(
+        alignment: Alignment.topCenter,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 210),
+        curve: Curves.easeOutCubic,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(54, 0, 16, 12),
-              child: Text(
-                note!,
-                style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-            ),
-          if (onOpen != null)
-            InkWell(
-              onTap: onOpen,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(54, 12, 16, 14),
-                child: Row(
-                  children: [
-                    Text(
-                      openLabel,
-                      style: text.bodyMedium?.copyWith(color: scheme.primary),
+              padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
+              child: Row(
+                children: [
+                  AnimatedContainer(
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 180),
+                    decoration: BoxDecoration(
+                      color: onOpen == null
+                          ? scheme.surfaceContainerHighest
+                          : Color.lerp(scheme.surface, scheme.primary, .12),
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                    const Spacer(),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      color: scheme.onSurfaceVariant,
+                    padding: const EdgeInsets.all(8),
+                    child: Icon(
+                      icon,
+                      size: 21,
+                      color: onOpen == null
+                          ? scheme.onSurfaceVariant
+                          : scheme.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Text(
+                    title,
+                    style: text.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  if (badge != null) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      badge!,
+                      style: text.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
                   ],
-                ),
+                  const Spacer(),
+                  toggle,
+                ],
               ),
             ),
-        ],
+            if (note != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(67, 0, 16, 12),
+                child: Text(
+                  note!,
+                  style: text.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            if (onOpen != null)
+              InkWell(
+                onTap: onOpen,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(67, 12, 16, 14),
+                  child: Row(
+                    children: [
+                      Text(
+                        openLabel,
+                        style: text.bodyMedium?.copyWith(color: scheme.primary),
+                      ),
+                      const Spacer(),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

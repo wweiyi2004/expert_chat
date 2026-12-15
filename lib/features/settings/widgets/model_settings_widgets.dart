@@ -10,6 +10,8 @@ import '../../../domain/llm/deepseek_balance_client.dart';
 import '../../../domain/llm/llm_provider.dart';
 
 import 'media_api_settings_card.dart';
+import 'model_picker_sheet.dart';
+import 'model_overview.dart';
 
 class ProviderPresetPickerDialog extends StatefulWidget {
   const ProviderPresetPickerDialog({super.key});
@@ -599,8 +601,9 @@ String _formatUsageTokens(int value) {
 /// Full-page add/edit form for a provider profile (a page, not a modal, so it
 /// doesn't occlude the settings behind it).
 class ProfileEditPage extends StatefulWidget {
-  const ProfileEditPage({super.key, this.existing});
+  const ProfileEditPage({super.key, this.existing, this.apiKey});
   final ProviderProfile? existing;
+  final String? apiKey;
 
   @override
   State<ProfileEditPage> createState() => _ProfileEditPageState();
@@ -609,7 +612,8 @@ class ProfileEditPage extends StatefulWidget {
 class _ProfileEditPageState extends State<ProfileEditPage> {
   late final TextEditingController _name;
   late final TextEditingController _baseUrl;
-  late final TextEditingController _models;
+  late final Set<String> _models;
+  final _newModel = TextEditingController();
   late final TextEditingController _chatModel;
   late final TextEditingController _reasonerModel;
 
@@ -619,7 +623,11 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
     final e = widget.existing;
     _name = TextEditingController(text: e?.name ?? '');
     _baseUrl = TextEditingController(text: e?.baseUrl ?? '');
-    _models = TextEditingController(text: e?.models.join(', ') ?? '');
+    _models = {
+      ...?e?.models,
+      if (e != null) e.chatModel,
+      if (e != null) e.reasonerModel,
+    }..remove('');
     _chatModel = TextEditingController(text: e?.chatModel ?? '');
     _reasonerModel = TextEditingController(text: e?.reasonerModel ?? '');
   }
@@ -628,11 +636,60 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   void dispose() {
     _name.dispose();
     _baseUrl.dispose();
-    _models.dispose();
+    _newModel.dispose();
     _chatModel.dispose();
     _reasonerModel.dispose();
     super.dispose();
   }
+
+  void _addModels() {
+    final values = _newModel.text
+        .split(RegExp(r'[,，\n]'))
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty);
+    setState(() {
+      _models.addAll(values);
+      if (_chatModel.text.isEmpty && _models.isNotEmpty) {
+        _chatModel.text = _models.first;
+      }
+      _newModel.clear();
+    });
+  }
+
+  Future<void> _select(TextEditingController field) async {
+    FocusScope.of(context).unfocus();
+    final endpoint = _baseUrl.text.trim().replaceFirst(RegExp(r'/+$'), '');
+    final same =
+        widget.existing?.baseUrl.replaceFirst(RegExp(r'/+$'), '') == endpoint;
+    final value = await pickModel(
+      context,
+      selected: field.text,
+      models: _models.toList(),
+      endpoint: endpoint.isEmpty ? null : endpoint,
+      apiKey: same ? widget.apiKey : null,
+    );
+    if (!mounted || value == null) return;
+    setState(() {
+      _models.add(value);
+      field.text = value;
+    });
+  }
+
+  Widget _modelField(TextEditingController field, String label, String hint) =>
+      TextField(
+        controller: field,
+        autocorrect: false,
+        enableSuggestions: false,
+        decoration: InputDecoration(
+          labelText: label,
+          hintText: hint,
+          suffixIcon: IconButton(
+            tooltip: '选择$label',
+            icon: const Icon(Icons.expand_more_rounded),
+            onPressed: () => _select(field),
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -641,81 +698,150 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
         title: Text(widget.existing == null ? '新增服务商' : '编辑服务商'),
         actions: [TextButton(onPressed: _save, child: const Text('保存'))],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          TextField(
-            controller: _name,
-            decoration: const InputDecoration(labelText: '名称'),
-          ),
-          const SizedBox(height: 16),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () async {
-                final preset = await pickProviderPreset(context);
-                if (preset == null || !mounted) return;
-                setState(() {
-                  if (_name.text.trim().isEmpty) _name.text = preset.name;
-                  _baseUrl.text = preset.baseUrl;
-                  _models.text = preset.models.join(', ');
-                  _chatModel.text = preset.chatModel;
-                  _reasonerModel.text = preset.reasonerModel;
-                });
-              },
-              icon: const Icon(Icons.auto_awesome_outlined, size: 18),
-              label: const Text('从预设填入地址和模型'),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                Text('服务信息', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _name,
+                  decoration: const InputDecoration(labelText: '名称'),
+                ),
+                const SizedBox(height: 16),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () async {
+                      final preset = await pickProviderPreset(context);
+                      if (preset == null || !mounted) return;
+                      setState(() {
+                        if (_name.text.trim().isEmpty) _name.text = preset.name;
+                        _baseUrl.text = preset.baseUrl;
+                        _models
+                          ..clear()
+                          ..addAll(preset.models);
+                        _newModel.clear();
+                        _chatModel.text = preset.chatModel;
+                        _reasonerModel.text = preset.reasonerModel;
+                      });
+                    },
+                    icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+                    label: const Text('从预设填入地址和模型'),
+                  ),
+                ),
+                TextField(
+                  controller: _baseUrl,
+                  keyboardType: TextInputType.url,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  decoration: const InputDecoration(
+                    labelText: '服务地址',
+                    hintText: 'https://api.example.com/v1',
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Text('模型分配', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 16),
+                _modelField(_chatModel, '默认对话模型', '选择或输入模型 ID'),
+                const SizedBox(height: 8),
+                ValueListenableBuilder(
+                  valueListenable: _chatModel,
+                  builder: (_, v, child) => ModelAbilities(model: v.text),
+                ),
+                const SizedBox(height: 16),
+                _modelField(_reasonerModel, '深度思考模型', '留空则使用对话模型'),
+                const SizedBox(height: 24),
+                Text('可切换的模型', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _newModel,
+                  onSubmitted: (_) => _addModels(),
+                  decoration: InputDecoration(
+                    hintText: '多个模型 ID 用逗号分隔',
+                    suffixIcon: IconButton(
+                      tooltip: '添加模型',
+                      onPressed: _addModels,
+                      icon: const Icon(Icons.add_rounded),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (final id in _models)
+                      InputChip(
+                        label: Text(id, overflow: TextOverflow.ellipsis),
+                        onPressed: () => _chatModel.text = id,
+                        onDeleted: () => setState(() {
+                          _models.remove(id);
+                          if (_chatModel.text == id) {
+                            _chatModel.text = _models.firstOrNull ?? '';
+                          }
+                          if (_reasonerModel.text == id) _reasonerModel.clear();
+                        }),
+                      ),
+                  ],
+                ),
+              ],
             ),
           ),
-          TextField(
-            controller: _baseUrl,
-            keyboardType: TextInputType.url,
-            autocorrect: false,
-            enableSuggestions: false,
-            decoration: const InputDecoration(
-              labelText: 'Base URL',
-              hintText: 'https://api.example.com/v1',
-            ),
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _models,
-            decoration: const InputDecoration(
-              labelText: '模型列表（逗号分隔）',
-              hintText: 'model-a, model-b',
-            ),
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _chatModel,
-            decoration: const InputDecoration(labelText: '默认对话模型'),
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _reasonerModel,
-            decoration: const InputDecoration(
-              labelText: '深度思考模型',
-              hintText: '没有则与对话模型相同',
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
 
-  void _save() {
-    final models = _models.text
-        .split(',')
-        .map((s) => s.trim())
-        .where((s) => s.isNotEmpty)
-        .toList();
+  Future<void> _save() async {
+    _addModels();
+    final models = _models.toList();
     final chat = _chatModel.text.trim().isNotEmpty
         ? _chatModel.text.trim()
         : (models.isNotEmpty ? models.first : '');
     final reasoner = _reasonerModel.text.trim().isNotEmpty
         ? _reasonerModel.text.trim()
         : chat;
-    final base = widget.existing;
+    final endpoint = _baseUrl.text.trim().replaceFirst(RegExp(r'/+$'), '');
+    final uri = Uri.tryParse(endpoint);
+    if (uri == null ||
+        !['http', 'https'].contains(uri.scheme) ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment ||
+        chat.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('请填写有效的服务地址和对话模型。')));
+      return;
+    }
+    var base = widget.existing;
+    if (base != null &&
+        endpoint != base.baseUrl.replaceFirst(RegExp(r'/+$'), '')) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('另存为新服务商？'),
+          content: const Text('服务地址已更改。原来的配置和密钥会保留，新地址需要单独填写密钥。'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('继续编辑'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('另存为'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      base = null;
+    }
     final profile =
         (base ??
                 ProviderProfile(
@@ -726,8 +852,8 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                 ))
             .copyWith(
               name: _name.text.trim().isEmpty ? '未命名' : _name.text.trim(),
-              baseUrl: _baseUrl.text.trim(),
-              models: models.isEmpty ? [chat] : models,
+              baseUrl: endpoint,
+              models: {...models, chat, reasoner}.toList(),
               chatModel: chat,
               reasonerModel: reasoner,
             );

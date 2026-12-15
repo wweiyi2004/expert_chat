@@ -35,6 +35,7 @@ import 'widgets/model_settings_widgets.dart';
 import 'widgets/appearance_settings_widgets.dart';
 import 'widgets/about_update_tile.dart';
 import 'widgets/chat_skills_editor.dart';
+import 'widgets/model_overview.dart';
 import 'widgets/memory_settings_card.dart';
 import 'widgets/settings_primitives.dart';
 
@@ -66,6 +67,34 @@ String _gatewayCapabilityLabel(String id) => switch (id) {
   _ => id,
 };
 
+class _CategoryList extends StatelessWidget {
+  const _CategoryList({required this.category, required this.children});
+
+  final _SettingsCategory category;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    key: ValueKey(category),
+    tween: Tween(begin: 8, end: 0),
+    duration: MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 220),
+    curve: Curves.easeOutCubic,
+    builder: (_, offset, child) => Transform.translate(
+      offset: Offset(0, offset),
+      child: child,
+    ),
+    // A PageStorageKey would let nested tiles and fields write incompatible
+    // values to the same slot. Keep the scrollable distinct by category.
+    child: ListView(
+      key: ValueKey<String>('settings-${category.name}'),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
+      children: children,
+    ),
+  );
+}
+
 class _SettingsCategoryBar extends StatelessWidget {
   const _SettingsCategoryBar({
     required this.selected,
@@ -86,8 +115,21 @@ class _SettingsCategoryBar extends StatelessWidget {
             key: const ValueKey('settings-category-bar'),
             expandedInsets: EdgeInsets.zero,
             showSelectedIcon: false,
-            style: const ButtonStyle(
-              padding: WidgetStatePropertyAll(
+            style: ButtonStyle(
+              side: const WidgetStatePropertyAll(BorderSide.none),
+              backgroundColor: WidgetStateProperty.resolveWith((states) {
+                final colors = Theme.of(context).colorScheme;
+                return states.contains(WidgetState.selected)
+                    ? Color.lerp(colors.surface, colors.primary, .15)
+                    : colors.surfaceContainerHighest;
+              }),
+              foregroundColor: WidgetStateProperty.resolveWith((states) {
+                final colors = Theme.of(context).colorScheme;
+                return states.contains(WidgetState.selected)
+                    ? colors.primary
+                    : colors.onSurfaceVariant;
+              }),
+              padding: const WidgetStatePropertyAll(
                 EdgeInsets.symmetric(horizontal: 8),
               ),
             ),
@@ -430,32 +472,21 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       ).colorScheme.outlineVariant.withValues(alpha: 0.7),
                     ),
                     Expanded(
-                      child: ListView(
-                        // A PageStorageKey here is also inherited by nested
-                        // ExpansionTiles and TextFields. They persist different
-                        // value types (bool vs. double) and can otherwise write
-                        // to the same PageStorage slot.
-                        key: ValueKey<String>('settings-${_category.name}'),
-                        padding: const EdgeInsets.fromLTRB(20, 24, 20, 40),
+                      child: _CategoryList(
+                        category: _category,
                         children: [
                           if (_category == _SettingsCategory.model) ...[
-                            Card(
-                              child: ListTile(
-                                leading: const Icon(Icons.chat_bubble_outline),
-                                title: Text(
-                                  s.config.isReady ? '验证模型连接' : '连接模型，开始使用',
-                                ),
-                                trailing: const Icon(Icons.chevron_right),
-                                onTap: () async {
-                                  final saved = await showModelSetup(context);
-                                  if (saved && context.mounted) {
-                                    openShellTab(ref, ShellTab.chat);
-                                    if (!widget.asRootTab) {
-                                      Navigator.pop(context);
-                                    }
-                                  }
-                                },
-                              ),
+                            ModelOverview(
+                              name: active?.name ?? '模型服务商',
+                              config: s.config,
+                              promptName: s.chatSkills.fallback.name,
+                              onConnect: () async {
+                                final saved = await showModelSetup(context);
+                                if (saved && context.mounted) {
+                                  openShellTab(ref, ShellTab.chat);
+                                  if (!widget.asRootTab) Navigator.pop(context);
+                                }
+                              },
                             ),
                             const SizedBox(height: 20),
                             const SettingsSectionTitle('模型服务'),
@@ -731,19 +762,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           ],
                           if (_category == _SettingsCategory.model) ...[
                             const SettingsSectionTitle('预设提示词'),
+                            const ChatSkillsEditor(),
+                            const SizedBox(height: 24),
                             JevSettingsCard(
                               config: s.jevConfig,
                               apiKey: s.jevApiKey,
                               client: ref.read(jevClientProvider),
                               onConfigChanged: controller.setJevConfig,
                               onApiKeySaved: controller.setJevApiKey,
-                            ),
-                            const SizedBox(height: 24),
-                            ChatSkillsEditor(
-                              catalog: s.chatSkills.sanitize(
-                                legacySystemPrompt: s.systemPrompt,
-                              ),
-                              onChanged: controller.setChatSkills,
                             ),
                             const SizedBox(height: 32),
                           ],
@@ -1435,12 +1461,20 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     BuildContext context,
     ProviderProfile? existing,
   ) async {
+    final current = ref.read(settingsControllerProvider).value;
     final result = await Navigator.of(context).push<ProviderProfile>(
-      MaterialPageRoute(builder: (_) => ProfileEditPage(existing: existing)),
+      MaterialPageRoute(
+        builder: (_) => ProfileEditPage(
+          existing: existing,
+          apiKey: existing != null && current?.active?.id == existing.id
+              ? current?.apiKey
+              : null,
+        ),
+      ),
     );
-    if (result == null) return;
+    if (result == null || !context.mounted) return;
     final controller = ref.read(settingsControllerProvider.notifier);
-    if (existing == null) {
+    if (existing == null || result.id != existing.id) {
       await controller.addProfile(result);
     } else {
       await controller.updateProfile(result);

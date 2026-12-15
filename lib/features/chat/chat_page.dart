@@ -1999,6 +1999,7 @@ class _ChatPageState extends ConsumerState<ChatPage>
                 : 0;
             final messageCount = slice.messageCount;
             final showSubtitle = slice.hasCurrent && messageCount > 0;
+            final phone = constraints.maxWidth < 600;
             final subtitleText = branchCount > 1
                 ? '$branchCount 个分支 · $messageCount 条消息'
                 : '$messageCount 条消息';
@@ -2006,16 +2007,16 @@ class _ChatPageState extends ConsumerState<ChatPage>
               appBar: AppBar(
                 // Design §09: one row — menu, title (centred), new.
                 centerTitle: true,
-                toolbarHeight: cssWorkspace ? 44 : constraints.maxWidth < 600 && showSubtitle
-                    ? 72
-                    : null,
+                toolbarHeight: phone
+                    ? (storyLike && showSubtitle ? 72 : 56)
+                    : (cssWorkspace ? 44 : null),
                 titleSpacing: dualPane ? 20 : 8,
                 // Design §09 `.topbar .ttl`: 13.5 w500 over a mono subline,
                 // not the 16/700 app-bar default.
                 titleTextStyle: TextStyle(
                   fontFamily: 'NotoSansSC',
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w500,
+                  fontSize: phone ? 16 : 13.5,
+                  fontWeight: phone ? FontWeight.w600 : FontWeight.w500,
                   color: scheme.onSurface,
                 ),
                 // §08: below 840 the history is a drawer, and since the phone
@@ -2039,7 +2040,7 @@ class _ChatPageState extends ConsumerState<ChatPage>
                 title: LayoutBuilder(
                   builder: (context, constraints) {
                     final compactTitle =
-                        showSubtitle && constraints.maxWidth < 240;
+                        showSubtitle && constraints.maxWidth < 240 && !phone;
                     // The mode icon moved into the title row as a small glyph:
                     // a full 32px tile competed with the centred title.
                     final modeIcon = Icon(
@@ -2192,7 +2193,9 @@ class _ChatPageState extends ConsumerState<ChatPage>
                   preferredSize: const Size.fromHeight(1),
                   child: Container(
                     height: 1,
-                    color: scheme.outlineVariant.withValues(alpha: 0.85),
+                    color: phone && !showSubtitle
+                        ? Colors.transparent
+                        : scheme.outlineVariant.withValues(alpha: phone ? 0.55 : 0.85),
                   ),
                 ),
                 // Design §09 `.topbar`: exactly one trailing control, the `+`.
@@ -2214,7 +2217,8 @@ class _ChatPageState extends ConsumerState<ChatPage>
                   IconButton(
                     key: const ValueKey('chat-new-conversation'),
                     tooltip: '新会话',
-                    icon: const Icon(Icons.add_rounded),
+                    icon: Icon(phone ? Icons.edit_square : Icons.add_rounded,
+                        size: phone ? 21 : null),
                     onPressed: controller.newConversation,
                   ),
                 ],
@@ -2397,7 +2401,10 @@ class _ChatPageState extends ConsumerState<ChatPage>
             modelReady: settings?.config.isReady ?? false,
             supportsEffort: settings?.config.capabilities.supportsReasoningEffort ?? false,
             recent: recent,
-            showSidebar: !widget.desktopShell,
+            // On small screens the Flutter drawer owns history. Don't send
+            // the entire conversation list to a hidden WebView sidebar.
+            showSidebar: !widget.desktopShell &&
+                MediaQuery.sizeOf(context).width >= WorkspaceBreakpoints.dualPane,
             onSelectConversation: controller.selectConversation,
             fallbackBuilder: (_) =>
                 Consumer(builder: (_, owner, _) => native(owner)),
@@ -2473,6 +2480,9 @@ class _ChatPageState extends ConsumerState<ChatPage>
         showError && AppFailure.from(slice.error!).needsConfiguration;
     final settings = ref.watch(settingsControllerProvider).value;
     final ui = settings?.ui ?? const UiPrefs();
+    final size = MediaQuery.sizeOf(context);
+    final phone = size.width < 600;
+    final visibleHeight = size.height - MediaQuery.viewInsetsOf(context).bottom;
     return Column(
       children: [
         if (convo?.recoveredStorage.isNotEmpty == true)
@@ -2575,9 +2585,13 @@ class _ChatPageState extends ConsumerState<ChatPage>
         if (!_selecting && !_voice.active)
           ConstrainedBox(
             constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * 0.55,
+              maxHeight: phone
+                  ? visibleHeight * (visibleHeight < 600 ? .70 : .55)
+                  : size.height * .55,
             ),
             child: CustomScrollView(
+              // Anchor the input and close button when the tool tray grows.
+              reverse: phone,
               shrinkWrap: true,
               slivers: [
                 SliverToBoxAdapter(
@@ -2695,12 +2709,7 @@ class _ChatPageState extends ConsumerState<ChatPage>
               !(ref.watch(settingsControllerProvider).value?.config.isReady ??
                   false),
           onSetup: _openModelSetup,
-          onExample: (text) {
-            if (_input.text.trim().isEmpty) {
-              _input.text = text;
-              _input.selection = TextSelection.collapsed(offset: text.length);
-            }
-          },
+          onPhoto: _pickImages,
           recent: _recentConversation(state),
           onOpenRecent: (c) => controller.selectConversation(c.id),
           onStartVoice: kIsWeb ? null : _startVoiceConversation,
@@ -3289,7 +3298,7 @@ class _EmptyState extends StatelessWidget {
   const _EmptyState({
     required this.needsSetup,
     required this.onSetup,
-    required this.onExample,
+    required this.onPhoto,
     this.recent,
     this.onOpenRecent,
     this.onStartVoice,
@@ -3297,7 +3306,7 @@ class _EmptyState extends StatelessWidget {
   });
   final bool needsSetup;
   final VoidCallback onSetup;
-  final ValueChanged<String> onExample;
+  final VoidCallback onPhoto;
 
   /// Most recent other conversation, offered as a one-tap resume.
   final Conversation? recent;
@@ -3314,9 +3323,11 @@ class _EmptyState extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return LayoutBuilder(
       builder: (context, constraints) {
+        final phone = MediaQuery.sizeOf(context).width < 600;
         final compact =
             constraints.maxHeight < 300 || constraints.maxWidth < 320;
-        final edge = compact ? 12.0 : 24.0;
+        final edge = compact ? 12.0 : (constraints.maxWidth < 356 ? 16.0 : 24.0);
+        final gap = phone ? 10.0 : 6.0;
         final minContentHeight = constraints.hasBoundedHeight
             ? (constraints.maxHeight - edge * 2)
                   .clamp(0.0, double.infinity)
@@ -3342,24 +3353,30 @@ class _EmptyState extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (phone && !compact) const _WelcomeMark(),
                     Text(
                       '今天想聊点什么？',
-                      style: TextStyle(fontSize: compact ? 17 : 19, fontWeight: FontWeight.w700, color: scheme.onSurface),
+                      textAlign: phone ? TextAlign.center : TextAlign.start,
+                      style: TextStyle(
+                        fontSize: phone && !compact ? 24 : 19,
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onSurface,
+                      ),
                     ),
-                    const SizedBox(height: 13),
+                    SizedBox(height: phone && !compact ? 26 : 13),
                     if (recent != null && onOpenRecent != null) ...[
                       _EmptyEntry(icon: Icons.history, title: '继续最近会话', subtitle: recent!.title, onTap: () => onOpenRecent!(recent!)),
-                      const SizedBox(height: 6),
+                      SizedBox(height: gap),
                     ],
                     Row(children: [
-                      Expanded(child: _EmptyEntry(icon: Icons.image_outlined, title: '发张照片问问', onTap: () => onExample('请解读这张图片：'))),
+                      Expanded(child: _EmptyEntry(icon: Icons.image_outlined, title: '发张照片问问', onTap: onPhoto)),
                       if (onStartVoice != null) ...[
-                        const SizedBox(width: 6),
-                        Expanded(child: _EmptyEntry(icon: Icons.headset_mic_outlined, title: '开始语音对话', onTap: onStartVoice!)),
+                        SizedBox(width: gap),
+                        Expanded(child: _EmptyEntry(icon: Icons.mic_none_rounded, title: '开始语音对话', onTap: onStartVoice!)),
                       ],
                     ]),
                     if (onOpenLibrary != null) ...[
-                      const SizedBox(height: 6),
+                      SizedBox(height: gap),
                       _EmptyEntry(icon: Icons.folder_outlined, title: '按项目整理', subtitle: '资料库 · 素材 · 生图记录', onTap: onOpenLibrary!),
                     ],
                   ],
@@ -3379,6 +3396,7 @@ class _EmptyState extends StatelessWidget {
     double minContentHeight,
   ) {
     final scheme = Theme.of(context).colorScheme;
+    final phone = MediaQuery.sizeOf(context).width < 600;
     return SingleChildScrollView(
       key: const ValueKey('chat-empty-state-scroll'),
       padding: EdgeInsets.all(edge),
@@ -3390,7 +3408,8 @@ class _EmptyState extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
+                if (phone && !compact) const _WelcomeMark(),
+                if (!phone) Container(
                   width: compact ? 44 : 52,
                   height: compact ? 44 : 52,
                   decoration: BoxDecoration(
@@ -3408,14 +3427,16 @@ class _EmptyState extends StatelessWidget {
                     size: compact ? 22 : 26,
                   ),
                 ),
-                SizedBox(height: compact ? 12 : 16),
+                if (!phone) SizedBox(height: compact ? 12 : 16),
                 Text(
                   '开始一段对话',
-                  style: Theme.of(context).textTheme.titleLarge,
+                  style: phone
+                      ? TextStyle(fontSize: compact ? 19 : 24, fontWeight: FontWeight.w700)
+                      : Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '先连接你使用的模型服务，验证成功后即可开始。',
+                  '连接你使用的模型，就可以开始聊天了。',
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,
@@ -3426,7 +3447,9 @@ class _EmptyState extends StatelessWidget {
                 FilledButton.icon(
                   key: const ValueKey('chat-connect-model'),
                   onPressed: onSetup,
-                  icon: const Icon(Icons.add, size: 18),
+                  iconAlignment: IconAlignment.end,
+                  icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+                  style: phone ? FilledButton.styleFrom(minimumSize: const Size(210, 48)) : null,
                   label: const Text('连接模型，开始使用'),
                 ),
               ],
@@ -3436,6 +3459,43 @@ class _EmptyState extends StatelessWidget {
       ),
     );
   }
+}
+
+// Same three curves as the WebView welcome mark, including during startup.
+class _WelcomeMark extends StatelessWidget {
+  const _WelcomeMark();
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: CustomPaint(
+        size: const Size(72, 64),
+        painter: _WelcomePainter(Theme.of(context).colorScheme.primary),
+      ),
+    ),
+  );
+}
+
+class _WelcomePainter extends CustomPainter {
+  const _WelcomePainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = Paint()
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 8;
+    final short = Path()..moveTo(21, 20)..cubicTo(36, 20, 36, 7, 51, 7);
+    final long = Path()..moveTo(10, 39)..cubicTo(32, 39, 40, 18, 62, 18);
+    canvas.drawPath(short, stroke..color = color.withValues(alpha: .42));
+    canvas.drawPath(long, stroke..color = color);
+    canvas.drawPath(short.shift(const Offset(0, 30)), stroke..color = color.withValues(alpha: .72));
+  }
+
+  @override
+  bool shouldRepaint(_WelcomePainter oldDelegate) => oldDelegate.color != color;
 }
 
 class _EmptyEntry extends StatelessWidget {
@@ -3454,25 +3514,53 @@ class _EmptyEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final phone = MediaQuery.sizeOf(context).width < 600;
+    final tone = switch (icon) {
+      Icons.image_outlined => const Color(0xff00866f),
+      Icons.mic_none_rounded => const Color(0xff8b5cf6),
+      Icons.folder_outlined => scheme.onSurfaceVariant,
+      _ => scheme.primary,
+    };
+    final glyph = phone
+        ? Container(
+            width: 36, height: 36,
+            decoration: BoxDecoration(
+              color: tone.withValues(alpha: .1),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, size: 20, color: Color.lerp(tone, scheme.onSurface, .22)),
+          )
+        : Icon(icon, size: 17, color: scheme.primary);
+    final labels = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: TextStyle(fontSize: phone ? 14 : 13, fontWeight: FontWeight.w600)),
+        if (subtitle != null)
+          Text(subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: phone ? 12 : 11.5, color: scheme.onSurfaceVariant)),
+      ],
+    );
     return OutlinedButton(
       onPressed: onTap,
       style: OutlinedButton.styleFrom(
         alignment: Alignment.centerLeft,
         foregroundColor: scheme.onSurface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(phone ? 17 : 11)),
         side: BorderSide(color: scheme.outlineVariant),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: phone ? const EdgeInsets.all(13) : const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 17, color: scheme.primary),
-          const SizedBox(height: 4),
-          Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-          if (subtitle != null)
-            Text(subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant)),
-        ],
-      ),
+      child: phone && subtitle != null
+          ? Row(children: [
+              glyph,
+              const SizedBox(width: 12),
+              Expanded(child: labels),
+              Icon(Icons.chevron_right_rounded, size: 18, color: scheme.onSurfaceVariant),
+            ])
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [glyph, SizedBox(height: phone ? 12 : 4), labels],
+            ),
     );
   }
 }

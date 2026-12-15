@@ -141,6 +141,8 @@ enum ContentWidthPref {
 /// Stripe indigo, Solarized (Ethan Schoonover), warm editorial clay.
 enum ColorThemePref {
   minimal,
+  mist,
+  apricot,
   inkTeal,
   ocean,
   forest,
@@ -157,6 +159,8 @@ enum ColorThemePref {
 
   String get label => switch (this) {
     ColorThemePref.minimal => '极简',
+    ColorThemePref.mist => '雾蓝',
+    ColorThemePref.apricot => '杏茶',
     ColorThemePref.inkTeal => '墨青',
     ColorThemePref.ocean => '海雾',
     ColorThemePref.forest => '松绿',
@@ -174,6 +178,8 @@ enum ColorThemePref {
 
   String get description => switch (this) {
     ColorThemePref.minimal => '白底黑字',
+    ColorThemePref.mist => '浅灰蓝与鼠尾草绿',
+    ColorThemePref.apricot => '米白与暖茶棕',
     ColorThemePref.inkTeal => '冷静编辑台',
     ColorThemePref.ocean => '清爽信息蓝',
     ColorThemePref.forest => '自然阅读绿',
@@ -192,6 +198,8 @@ enum ColorThemePref {
   /// Preview swatch for settings chips (light-mode primary-ish).
   int get previewArgb => switch (this) {
     ColorThemePref.minimal => 0xFF4D6BFE,
+    ColorThemePref.mist => 0xFF50699B,
+    ColorThemePref.apricot => 0xFF94543E,
     ColorThemePref.inkTeal => 0xFF1F5C6B,
     ColorThemePref.ocean => 0xFF2B6CB0,
     ColorThemePref.forest => 0xFF2F6B4F,
@@ -210,6 +218,8 @@ enum ColorThemePref {
   /// Secondary preview (accent) for dual-tone swatches.
   int get accentPreviewArgb => switch (this) {
     ColorThemePref.minimal => 0xFF111827,
+    ColorThemePref.mist => 0xFF53796F,
+    ColorThemePref.apricot => 0xFF66724F,
     ColorThemePref.inkTeal => 0xFFC45C26,
     ColorThemePref.ocean => 0xFF0D9488,
     ColorThemePref.forest => 0xFFB45309,

@@ -112,8 +112,11 @@ class _ComposerState extends State<ChatComposer> {
   void initState() {
     super.initState();
     _focusNode = FocusNode();
+    _focusNode.addListener(_refreshFocus);
     HardwareKeyboard.instance.addHandler(_onHardwareKey);
   }
+
+  void _refreshFocus() => setState(() {});
 
   @override
   void dispose() {
@@ -138,6 +141,9 @@ class _ComposerState extends State<ChatComposer> {
 
   void _togglePlus() {
     if (widget.isStreaming) return;
+    if (!_plusOpen && MediaQuery.sizeOf(context).width < 600) {
+      _focusNode.unfocus();
+    }
     setState(() => _plusOpen = !_plusOpen);
   }
 
@@ -165,6 +171,8 @@ class _ComposerState extends State<ChatComposer> {
     final scheme = Theme.of(context).colorScheme;
     final media = MediaQuery.of(context);
     final phone = media.size.width < 600;
+    final narrow = media.size.width < 375;
+    final reduced = media.disableAnimations;
     final compactHeight = media.size.height - media.viewInsets.bottom < 720;
     final hint = widget.imageMode
         ? (widget.attachments.any((a) => a.isImage)
@@ -197,6 +205,7 @@ class _ComposerState extends State<ChatComposer> {
         key: const ValueKey('composer-text-field'),
         controller: widget.controller,
         focusNode: _focusNode,
+        style: phone ? TextStyle(fontSize: 16, color: scheme.onSurface) : null,
         minLines: 1,
         maxLines: phone || compactHeight ? 3 : 5,
         readOnly: widget.speechListening,
@@ -253,19 +262,23 @@ class _ComposerState extends State<ChatComposer> {
         mainAxisSize: MainAxisSize.min,
         children: [
           TogglePill(
-            label: '深度思考',
+            label: phone ? '思考' : '深度思考',
+            iconOnly: narrow && reasoningControls != null,
             selected: widget.deepThink,
             icon: Icons.psychology_outlined,
             onTap: widget.onToggleDeepThink,
           ),
           if (reasoningControls != null) ...[
-            const SizedBox(width: 6),
+            SizedBox(width: phone ? 3 : 6),
             reasoningControls,
           ],
           if (!widget.storyLike && !widget.isStudy) ...[
-            const SizedBox(width: 6),
+            SizedBox(width: phone ? 3 : 6),
             TogglePill(
-              label: widget.searchMode.composerLabel,
+              label: phone
+                  ? widget.searchMode.composerLabel.split('·').last
+                  : widget.searchMode.composerLabel,
+              semanticsLabel: widget.searchMode.composerLabel,
               selected: widget.searchMode != SearchMode.off,
               icon: Icons.public,
               onTap: widget.onToggleSearch,
@@ -295,9 +308,9 @@ class _ComposerState extends State<ChatComposer> {
             constraints: const BoxConstraints(maxWidth: 720),
             child: Padding(
               padding: EdgeInsets.fromLTRB(
-                12,
+                narrow ? 6 : 12,
                 compactHeight ? 6 : 8,
-                12,
+                narrow ? 6 : 12,
                 compactHeight ? 7 : 12,
               ),
               child: Column(
@@ -305,13 +318,24 @@ class _ComposerState extends State<ChatComposer> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   AnimatedSize(
-                    duration: const Duration(milliseconds: 180),
+                    duration: reduced
+                        ? Duration.zero
+                        : const Duration(milliseconds: 180),
                     curve: Curves.easeOutCubic,
                     alignment: Alignment.topCenter,
                     child: _plusOpen
                         ? Padding(
                             padding: const EdgeInsets.only(top: 8),
                             child: ComposerToolTray(
+                              onVoiceConversation:
+                                  phone &&
+                                      widget.onVoiceConversation != null &&
+                                      !widget.speechBusy &&
+                                      !widget.speechListening
+                                  ? () => _runAndClose(
+                                      widget.onVoiceConversation!,
+                                    )
+                                  : null,
                               imageGenerationConfigured:
                                   widget.imageGenerationConfigured,
                               imageMode: widget.imageMode,
@@ -365,7 +389,11 @@ class _ComposerState extends State<ChatComposer> {
                         : const SizedBox.shrink(),
                   ),
                   const SizedBox(height: 6),
-                  Container(
+                  AnimatedContainer(
+                    duration: reduced
+                        ? Duration.zero
+                        : const Duration(milliseconds: 160),
+                    curve: Curves.easeOutCubic,
                     // Design §03 `padding: 8px 8px 7px`; a short window trims it
                     // so the composer still fits above the fold.
                     padding: compactHeight
@@ -377,9 +405,17 @@ class _ComposerState extends State<ChatComposer> {
                       // blur made it read as a floating card.
                       color: scheme.surface,
                       borderRadius: BorderRadius.circular(
-                        metrics.radiusComposer,
+                        phone ? 24 : metrics.radiusComposer,
                       ),
-                      border: Border.all(color: scheme.outlineVariant),
+                      border: Border.all(
+                        color: phone && _focusNode.hasFocus
+                            ? Color.lerp(
+                                scheme.outlineVariant,
+                                scheme.primary,
+                                .58,
+                              )!
+                            : scheme.outlineVariant,
+                      ),
                       boxShadow: [
                         BoxShadow(
                           color: scheme.shadow.withValues(alpha: 0.04),
@@ -387,8 +423,10 @@ class _ComposerState extends State<ChatComposer> {
                           offset: const Offset(0, 2),
                         ),
                         BoxShadow(
-                          color: scheme.shadow.withValues(alpha: 0.02),
-                          blurRadius: 10,
+                          color: scheme.shadow.withValues(
+                            alpha: phone ? .05 : .02,
+                          ),
+                          blurRadius: phone ? 20 : 10,
                           offset: const Offset(0, 4),
                         ),
                       ],
@@ -486,7 +524,8 @@ class _ComposerState extends State<ChatComposer> {
                                   // The 44px hit areas already pad out the
                                   // painted 32px circles, so a large gap here
                                   // pushed the group 70px wider than drawn.
-                                  if (widget.onVoiceConversation != null)
+                                  if (!phone &&
+                                      widget.onVoiceConversation != null)
                                     RoundIconButton(
                                       key: const ValueKey(
                                         'composer-voice-conversation-button',
@@ -537,15 +576,24 @@ class _ComposerState extends State<ChatComposer> {
                                             _closePlus();
                                           },
                                   ),
-                                  RoundIconButton(
-                                    key: const ValueKey(
-                                      'composer-plus-button',
+                                  AnimatedRotation(
+                                    turns: phone && _plusOpen ? .125 : 0,
+                                    duration: reduced
+                                        ? Duration.zero
+                                        : const Duration(milliseconds: 200),
+                                    curve: Curves.easeOutCubic,
+                                    child: RoundIconButton(
+                                      key: const ValueKey(
+                                        'composer-plus-button',
+                                      ),
+                                      icon: Icons.add,
+                                      tooltip: _plusOpen
+                                          ? '收起更多操作'
+                                          : '更多（文件、图片、素材库）',
+                                      onPressed: widget.isStreaming
+                                          ? null
+                                          : _togglePlus,
                                     ),
-                                    icon: Icons.add,
-                                    tooltip: '更多（文件、图片、素材库）',
-                                    onPressed: widget.isStreaming
-                                        ? null
-                                        : _togglePlus,
                                   ),
                                   widget.isStreaming
                                       ? RoundIconButton(

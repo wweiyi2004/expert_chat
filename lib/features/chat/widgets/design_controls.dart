@@ -16,6 +16,8 @@ class TogglePill extends StatelessWidget {
     required this.onTap,
     this.icon,
     this.enabled = true,
+    this.iconOnly = false,
+    this.semanticsLabel,
   });
 
   final String label;
@@ -23,6 +25,8 @@ class TogglePill extends StatelessWidget {
   final VoidCallback? onTap;
   final IconData? icon;
   final bool enabled;
+  final bool iconOnly;
+  final String? semanticsLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +44,9 @@ class TogglePill extends StatelessWidget {
     return Semantics(
       button: true,
       toggled: selected,
-      label: label,
+      label: semanticsLabel ?? label,
+      excludeSemantics: true,
+      onTap: enabled ? onTap : null,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: enabled ? onTap : null,
@@ -51,7 +57,10 @@ class TogglePill extends StatelessWidget {
               duration: const Duration(milliseconds: 150),
               curve: Curves.easeOut,
               height: metrics.pillHeight,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
+              constraints: BoxConstraints(minWidth: metrics.minTouchTarget),
+              padding: EdgeInsets.symmetric(
+                horizontal: MediaQuery.sizeOf(context).width < 600 ? 7 : 10,
+              ),
               decoration: BoxDecoration(
                 color: selected
                     ? (palette?.brandSoft ??
@@ -63,6 +72,7 @@ class TogglePill extends StatelessWidget {
                 ),
               ),
               child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (icon != null) ...[
@@ -71,17 +81,18 @@ class TogglePill extends StatelessWidget {
                       size: 14,
                       color: enabled ? fg : fg.withValues(alpha: 0.45),
                     ),
-                    const SizedBox(width: 5),
+                    if (!iconOnly) const SizedBox(width: 5),
                   ],
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      height: 1.2,
-                      fontWeight: FontWeight.w500,
-                      color: enabled ? fg : fg.withValues(alpha: 0.45),
+                  if (!iconOnly)
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        height: 1.2,
+                        fontWeight: FontWeight.w500,
+                        color: enabled ? fg : fg.withValues(alpha: 0.45),
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -96,7 +107,7 @@ class TogglePill extends StatelessWidget {
 ///
 /// Design §05: replaces the old 108px slider. Tap-to-select, one segment
 /// always active, no dragging.
-class EffortSegments<T> extends StatelessWidget {
+class EffortSegments<T extends Object> extends StatelessWidget {
   const EffortSegments({
     super.key,
     required this.values,
@@ -124,6 +135,51 @@ class EffortSegments<T> extends StatelessWidget {
     final metrics =
         Theme.of(context).extension<AppMetrics>() ?? AppMetrics.fallback;
 
+    if (compact) {
+      return PopupMenuButton<T>(
+        tooltip: caption ?? '思考强度',
+        enabled: onChanged != null,
+        initialValue: selected,
+        onSelected: onChanged,
+        itemBuilder: (_) => [
+          for (final value in values)
+            PopupMenuItem<T>(
+              value: value,
+              child: Row(
+                children: [
+                  Expanded(child: Text(labelOf(value))),
+                  if (value == selected)
+                    Icon(Icons.check_rounded, color: scheme.primary, size: 18),
+                ],
+              ),
+            ),
+        ],
+        child: SizedBox(
+          height: metrics.minTouchTarget,
+          child: Center(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(metrics.radiusChip),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      labelOf(selected),
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                    const Icon(Icons.expand_more_rounded, size: 16),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return _PaddedTapTarget(
       minSize: metrics.minTouchTarget,
       child: Container(
@@ -136,7 +192,7 @@ class EffortSegments<T> extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (caption != null && !compact)
+            if (caption != null)
               Padding(
                 padding: const EdgeInsets.only(left: 5, right: 5),
                 child: Text(
@@ -150,14 +206,12 @@ class EffortSegments<T> extends StatelessWidget {
                 ),
               ),
             for (final value in values)
-              if (!compact || value == selected)
-                _Segment(
-                  label: labelOf(value),
-                  active: value == selected,
-                  height: metrics.effortSegmentHeight,
-                  onTap: onChanged == null ? null : () => onChanged!(value),
-                  showCaret: compact,
-                ),
+              _Segment(
+                label: labelOf(value),
+                active: value == selected,
+                height: metrics.effortSegmentHeight,
+                onTap: onChanged == null ? null : () => onChanged!(value),
+              ),
           ],
         ),
       ),
@@ -171,14 +225,12 @@ class _Segment extends StatelessWidget {
     required this.active,
     required this.height,
     required this.onTap,
-    this.showCaret = false,
   });
 
   final String label;
   final bool active;
   final double height;
   final VoidCallback? onTap;
-  final bool showCaret;
 
   @override
   Widget build(BuildContext context) {
@@ -194,7 +246,7 @@ class _Segment extends StatelessWidget {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
           height: height,
-          padding: EdgeInsets.symmetric(horizontal: showCaret ? 9 : 9),
+          padding: const EdgeInsets.symmetric(horizontal: 9),
           decoration: BoxDecoration(
             color: active ? scheme.surface : Colors.transparent,
             borderRadius: BorderRadius.circular(metrics.radiusChip),
@@ -219,14 +271,6 @@ class _Segment extends StatelessWidget {
                   color: active ? scheme.onSurface : scheme.onSurfaceVariant,
                 ),
               ),
-              if (showCaret && active) ...[
-                const SizedBox(width: 4),
-                Icon(
-                  Icons.arrow_drop_down,
-                  size: 14,
-                  color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
-                ),
-              ],
             ],
           ),
         ),

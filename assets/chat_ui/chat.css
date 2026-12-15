@@ -172,3 +172,148 @@ footer { flex: none; padding: 8px 12px 12px; background: linear-gradient(to bott
   .comp-actions button {width:32px;height:32px}
   .comp-actions button::before {inset:0}
 }
+
+.welcome-mark, .setup-note, .mobile-voice {display:none}
+
+@media (max-width:600px) {
+  :root {
+    --ease-out:cubic-bezier(.2,.8,.2,1);
+    --control-ink:color-mix(in srgb, var(--app-brand) 78%, var(--app-ink));
+    -webkit-text-size-adjust:100%;
+  }
+  button, select, summary {touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+  #reader {overflow-x:hidden}
+  #welcome {flex:none;max-width:440px;padding:24px}
+  .welcome-mark {display:block;margin:0 auto 14px;width:72px;height:64px;color:var(--app-brand)}
+  #greeting {font-size:1.5rem;font-weight:650;text-align:center;margin:0 0 26px}
+  .setup-note {display:block;text-align:center;margin:-14px 0 26px;color:var(--muted);font-size:.9rem}
+  .quick-actions {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .quick-actions button {
+    border-radius:calc(var(--theme-radius,14px) + 3px);padding:14px;gap:12px;
+    border:1px solid var(--app-line);font-size:.9rem;font-weight:550;
+    transition:transform .24s var(--ease-out);
+  }
+  .quick-actions button:is([data-action=library],[data-action=recent]) {gap:12px}
+  .quick-actions button:is([data-action=library],[data-action=recent])::after {
+    content:"";width:7px;height:7px;margin:0 6px 0 auto;flex:none;
+    border:solid var(--app-ink-3);border-width:1.5px 1.5px 0 0;transform:rotate(45deg);
+  }
+  .quick-actions button:hover {background:var(--app-bg)}
+  .quick-actions svg {width:36px;height:36px;padding:8px;border-radius:12px;color:var(--control-ink);background:var(--app-brand-soft)}
+  .quick-actions small {font-size:.775rem;margin-top:2px}
+  .quick-actions [data-action=photo] {--tone:color-mix(in srgb,#00866f 75%,var(--app-ink))}
+  .quick-actions [data-action=voice] {--tone:color-mix(in srgb,#8b5cf6 82%,var(--app-ink))}
+  .quick-actions :is([data-action=photo],[data-action=voice]) svg {
+    background:color-mix(in srgb,var(--tone) 10%,var(--app-bg));
+    color:color-mix(in srgb,var(--tone) 75%,var(--app-ink));
+  }
+  .quick-actions [data-action=library] svg {background:var(--app-input);color:var(--muted)}
+  .quick-actions button[data-action=setup] {
+    justify-self:center;min-height:48px;padding:10px 24px;border-radius:30px;
+    background:var(--app-brand);color:var(--theme-on-accent,white);border:none;font-size:.95rem;
+  }
+  .quick-actions [data-action=setup] svg {display:none}
+  .quick-actions [data-action=setup]::after {content:"→";font-size:1.1em}
+  #messages {padding-inline:18px}
+  #messages:not(:empty) {padding-block:20px 0}
+  .user {font-size:.96rem;padding:10px 15px;border-radius:19px 19px 6px 19px;background:var(--app-brand-soft)}
+  .assistant .content {font-size:1rem;line-height:1.75}
+  .content :is(ul,ol) {padding-inline-start:1.55em}
+  .content li + li {margin-top:.35em}
+  .content :is(h1,h2,h3) {font-size:1.12em;line-height:1.5;margin:1em 0 .4em}
+  .content pre {font-size:.86em}
+  details {border:none;padding:0;margin:0 0 10px}
+  summary {display:flex;align-items:center;gap:8px;font-size:.85rem;list-style:none;min-height:36px}
+  summary::-webkit-details-marker {display:none}
+  summary::before {content:"";height:8px;width:8px;border-radius:50%;background:var(--app-brand)}
+  summary::after {content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);transition:transform .18s}
+  details[open] summary::after {transform:rotate(225deg)}
+  .reasoning {padding:0 12px;font-size:.9rem;line-height:1.7;border-left:2px solid var(--line)}
+  .waiting .content:empty::before {
+    content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin:0 13px;
+    color:var(--app-brand);background:currentColor;box-shadow:-11px 0,11px 0;
+    animation:waiting 1s ease-in-out infinite alternate;
+  }
+  footer {padding:6px 12px 12px;position:relative}
+  #composer {
+    border-radius:24px;padding:8px 8px 6px;gap:0;
+    box-shadow:0 1px 3px #10172a08,0 5px 20px #10172a0d;
+    transition:border-color .18s;
+  }
+  #composer:focus-within {border-color:color-mix(in srgb,var(--app-brand) 58%,var(--app-line))}
+  #composer textarea {
+    font-size:max(16px,1rem);line-height:1.5;padding:6px 10px;
+    height:40px;min-height:40px;max-height:clamp(40px,23vh,116px);
+  }
+  #draft::placeholder {color:var(--app-ink-3);opacity:1}
+  .comp-row,.comp-actions {gap:0;padding:0}
+  .comp-toggles {gap:3px}
+  .comp-actions button {width:44px;height:44px;transition:transform .22s var(--ease-out)}
+  .comp-actions svg {width:20px;height:20px;transition:transform .22s var(--ease-out)}
+  .comp-actions button::before {inset:4px}
+  .comp-actions .send {color:var(--theme-on-accent,white)}
+  .comp-actions .send:disabled {opacity:1;color:var(--app-ink-3)}
+  .comp-actions .send:disabled::before {background:var(--app-input);transform:scale(.9)}
+  .send::before {transition:transform .2s var(--ease-out),background-color .16s}
+  .comp-actions .send.stopping::before {background:var(--app-ink)}
+  .send.stopping::after {background:var(--app-bg);width:12px;height:12px;border-radius:3px}
+  #add-button[aria-expanded=true] svg {transform:rotate(45deg)}
+  .pill,.effort,.effort-select {height:44px;min-width:44px;justify-content:center}
+  .pill,.effort {
+    padding:0 9px;background:var(--app-input);border:solid transparent;border-width:5px 0;
+    background-clip:padding-box;font-size:13px;border-radius:18px;
+  }
+  .pill[aria-pressed=true] {border-color:transparent;background:var(--app-brand-soft);background-clip:padding-box;color:var(--control-ink)}
+  .pill svg {width:17px;height:17px}
+  .effort {padding:0}
+  .effort-select {background:transparent;width:51px;padding:0 2px 0 4px;font-size:13px}
+  #searchLab {font-size:0}
+  #searchLab::after {content:attr(data-short);font-size:13px}
+  #add-menu {
+    min-width:174px;max-height:calc(100vh - 100% - 34px);overflow:auto;right:0;
+    padding:6px;border-radius:18px;transform-origin:75% 100%;
+    box-shadow:0 8px 32px #10172a1a;animation:menu-in .2s var(--ease-out);
+  }
+  #add-menu button {min-height:46px;font-size:.94rem;border-radius:12px}
+  .mobile-voice {display:block}
+  #add-menu button:active {background:var(--app-input)}
+  #add-menu button:last-child {color:var(--control-ink)}
+  .jump {bottom:calc(100% + 4px);right:18px;width:44px;height:44px;font-size:20px;box-shadow:var(--app-shadow)}
+  .quick-actions button:active,.comp-actions button:enabled:active {transform:scale(.95);transition-duration:70ms}
+  .comp-actions button:enabled:active {transform:scale(.88)}
+  .arrive {animation:rise-in .24s var(--ease-out)}
+  #welcome:not([hidden]) {animation:rise-in .34s var(--ease-out)}
+  .welcome-mark path {animation:mark-in .44s var(--ease-out) backwards}
+  .welcome-mark path:nth-child(2) {animation-delay:45ms}
+  .welcome-mark path:last-child {animation-delay:90ms}
+}
+@media (min-width:375px) and (max-width:600px) {
+  #thinkToggle .lab {display:inline;font-size:0}
+  #thinkToggle .lab::after {content:"思考";font-size:13px}
+}
+@media (max-width:355px) {
+  #welcome {padding:16px}
+  .quick-actions button {padding:11px}
+  .comp-toggles {gap:1px}
+  .pill {padding:0 5px}
+  .effort-select {width:46px}
+  footer {padding-inline:6px}
+}
+@media (max-height:520px) and (max-width:600px) {
+  #welcome {padding-block:12px}
+  .welcome-mark {display:none}
+  #greeting {font-size:1.2rem;margin-bottom:16px}
+  .quick-actions button {padding-block:8px;gap:6px}
+  .setup-note {margin:0 0 14px}
+  footer {padding-block:4px}
+}
+@keyframes rise-in {from {opacity:0;transform:translateY(9px)}}
+@keyframes menu-in {from {opacity:0;transform:translateY(6px) scale(.96)}}
+@keyframes mark-in {from {transform:translate(-5px,4px)}}
+@keyframes waiting {from {opacity:.35} to {opacity:1}}
+@media (prefers-reduced-motion:reduce) {
+  *,*::before,*::after {animation:none!important;transition:none!important}
+}
+[data-reduce-motion=true] *,[data-reduce-motion=true] *::before,[data-reduce-motion=true] *::after {
+  animation:none!important;transition:none!important
+}

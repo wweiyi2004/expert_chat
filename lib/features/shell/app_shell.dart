@@ -244,7 +244,7 @@ class _AppShellState extends ConsumerState<AppShell>
               // terminal Expanded to 0 height (blank/white screen on dismiss).
               : Scaffold(
                   resizeToAvoidBottomInset: selected != ShellTab.terminal,
-                  body: stack,
+                  body: _MobileTabTransition(selected: selected, child: stack),
                   bottomNavigationBar:
                       // §08 底栏: the chat page hides the bottom bar on phones —
                       // the drawer is the navigation there, and showing both put
@@ -297,6 +297,55 @@ class _AppShellState extends ConsumerState<AppShell>
         },
       ),
     );
+  }
+}
+
+/// Keep the same IndexedStack (drafts, scroll positions and WebView) mounted.
+/// Only move its paint origin on a tab change, never rebuild pages per frame.
+class _MobileTabTransition extends StatefulWidget {
+  const _MobileTabTransition({required this.selected, required this.child});
+
+  final ShellTab selected;
+  final Widget child;
+
+  @override
+  State<_MobileTabTransition> createState() => _MobileTabTransitionState();
+}
+
+class _MobileTabTransitionState extends State<_MobileTabTransition>
+    with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 230),
+    value: 1,
+  );
+
+  @override
+  void didUpdateWidget(_MobileTabTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selected != widget.selected) _controller.forward(from: 0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    return AnimatedBuilder(
+      animation: _controller,
+      child: widget.child,
+      builder: (context, child) => Transform.translate(
+        offset: Offset(
+          0,
+          reduced ? 0 : 12 * (1 - Curves.easeOutCubic.transform(_controller.value)),
+        ),
+        child: child,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
   }
 }
 

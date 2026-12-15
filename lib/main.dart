@@ -130,6 +130,15 @@ class _ExpertChatAppState extends ConsumerState<ExpertChatApp> {
 
     return MaterialApp(
       title: 'Expert Chat',
+      themeAnimationDuration:
+          WidgetsBinding
+              .instance
+              .platformDispatcher
+              .accessibilityFeatures
+              .disableAnimations
+          ? Duration.zero
+          : const Duration(milliseconds: 320),
+      themeAnimationCurve: Curves.easeOutCubic,
       locale: const Locale('zh', 'CN'),
       supportedLocales: const [Locale('zh', 'CN')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,

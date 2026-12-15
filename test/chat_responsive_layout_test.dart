@@ -496,6 +496,19 @@ void main() {
         reason: '手机顶栏标题不能被挤到省略',
       );
     }
+    final field = find.byKey(const ValueKey('composer-text-field'));
+    await tester.enterText(field, '切换工具时保留这句话');
+    await tester.tap(find.byKey(const ValueKey('composer-plus-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('语音对话'), findsOneWidget);
+    expect(find.text('上传文件'), findsOneWidget);
+    final closeTray = find.byKey(const ValueKey('composer-plus-button'));
+    expect(closeTray.hitTestable(), findsOneWidget);
+    await tester.tap(closeTray);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('composer-plus-tray')), findsNothing);
+    expect(find.text('切换工具时保留这句话'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
 

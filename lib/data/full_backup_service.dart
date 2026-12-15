@@ -115,14 +115,55 @@ class FullBackupService {
     });
   });
 
+  // These v3.8.2 records refer to features outside this release. Do not
+  // restore their IDs or execution settings into the current installation.
+  static const _unsupportedV17 = {
+    'modelServicePriorities',
+    'modelRouteGroups.v1',
+    'trustedToolRegistry.v1',
+    'taskSupervisor.v1',
+    'roleEvolution.v1',
+    'roleValidation.v1',
+    'modelContextPrefs',
+    'workAgentLimits.v1',
+    'workAgentModelPool.v1',
+    'workAgentInstructions',
+    'subagentInstructions',
+    'subagentRoles.v1',
+    'subagentRouterModel',
+    'tuiSchedules.v1',
+    'tuiUpdateManifestUrl',
+    'promptPresetsV1',
+    'learningPlansV1',
+    'workMemory.v1',
+    'chatSessionJournal.v1',
+    'taskAcceptance.v1',
+    'taskPlans.v1',
+  };
+
   Future<BackupPreview> preview(Uint8List bytes) async {
     final decoded = await compute(BackupCodec.decode, bytes);
     final payload = BackupMigrations.upgrade(
       decoded,
       targetSchema: db.schemaVersion,
     );
-    await _validate(payload);
-    return BackupPreview._(payload, decoded['schemaVersion'] as int);
+    final source = decoded['schemaVersion'] as int;
+    final preferences = payload['preferences'];
+    final skipped = <String>[];
+    if (source == 17 && preferences is Map<String, dynamic>) {
+      for (final key in preferences.keys.where(_unsupportedV17.contains)) {
+        skipped.add(key);
+      }
+    }
+    final supported = skipped.isEmpty
+        ? payload
+        : <String, dynamic>{
+            ...payload,
+            'preferences': Map<String, dynamic>.from(preferences as Map)
+              ..removeWhere((key, _) => _unsupportedV17.contains(key)),
+          };
+    await _validate(supported);
+    return BackupPreview._(supported, source, List.unmodifiable(skipped));
   }
 
   Future<void> _validate(Map<String, dynamic> payload) async {
@@ -520,7 +561,8 @@ dynamic _remapJson(
 }
 
 class BackupPreview {
-  BackupPreview._(this._payload, this.sourceSchemaVersion);
+  BackupPreview._(this._payload, this.sourceSchemaVersion, this.skippedKeys);
+  final List<String> skippedKeys;
   final Map<String, dynamic> _payload;
   final int sourceSchemaVersion;
   int get targetSchemaVersion => _payload['schemaVersion'] as int;

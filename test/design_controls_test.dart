@@ -56,13 +56,14 @@ void main() {
 
   group('EffortSegments', () {
     testWidgets('compact mode paints only the selected segment', (tester) async {
+      String? picked;
       await tester.pumpWidget(
         _app(
           EffortSegments<String>(
             values: const ['低', '高', '最大'],
             selected: '高',
             labelOf: (v) => v,
-            onChanged: (_) {},
+            onChanged: (value) => picked = value,
             compact: true,
           ),
         ),
@@ -70,6 +71,11 @@ void main() {
       expect(find.text('高'), findsOneWidget);
       expect(find.text('低'), findsNothing);
       expect(find.text('最大'), findsNothing);
+      await tester.tap(find.text('高'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('最大'));
+      await tester.pumpAndSettle();
+      expect(picked, '最大');
     });
 
     testWidgets('expanded mode selects a tapped segment', (tester) async {

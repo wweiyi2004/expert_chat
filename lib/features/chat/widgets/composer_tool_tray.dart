@@ -24,6 +24,7 @@ class ComposerToolTray extends StatelessWidget {
     required this.onPickMcpServers,
     required this.onDocumentEdit,
     required this.onToggleLongTask,
+    this.onVoiceConversation,
   });
 
   final bool imageGenerationConfigured;
@@ -45,6 +46,7 @@ class ComposerToolTray extends StatelessWidget {
   final VoidCallback? onPickMcpServers;
   final VoidCallback? onDocumentEdit;
   final VoidCallback? onToggleLongTask;
+  final VoidCallback? onVoiceConversation;
 
   @override
   Widget build(BuildContext context) {
@@ -68,6 +70,13 @@ class ComposerToolTray extends StatelessWidget {
         enabled: onPickLibrary != null && !picking,
         onTap: onPickLibrary,
       ),
+      if (onVoiceConversation != null)
+        _ComposerPlusAction(
+          icon: Icons.headset_mic_rounded,
+          label: '语音对话',
+          enabled: true,
+          onTap: onVoiceConversation,
+        ),
       if (imageGenerationConfigured || onSetImageGenMode != null)
         _ComposerPlusAction(
           icon: imageMode ? Icons.auto_awesome : Icons.auto_awesome_outlined,

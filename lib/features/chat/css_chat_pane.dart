@@ -314,7 +314,7 @@ class _CssChatPaneState extends State<CssChatPane> {
         final payload = jsonEncode({
           'conversation': current?.id,
           'showSidebar': widget.showSidebar,
-          'history': [
+          if (widget.showSidebar) 'history': [
             for (final group in groupConversations(widget.chat.conversations))
               {
                 'label': group.label,
@@ -333,6 +333,7 @@ class _CssChatPaneState extends State<CssChatPane> {
           'searchEnabled': widget.chat.searchMode != SearchMode.off,
           'searchLabel': widget.chat.searchMode.composerLabel,
           'dark': colors.brightness == Brightness.dark,
+          'reduceMotion': MediaQuery.disableAnimationsOf(context),
           'density': widget.ui.density.name,
           'messageStyle': widget.ui.messageStyle.name,
           'markdownStyle': widget.ui.markdownStyle.name,

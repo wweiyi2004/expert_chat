@@ -200,6 +200,34 @@ class _Palette {
       darkBorder: Color(0xFF2C2C2E),
       darkInk: Color(0xFFECECEC),
     ),
+    ColorThemePref.mist => const _Palette(
+      seed: Color(0xFF50699B),
+      accent: Color(0xFF53796F),
+      lightSurface: Color(0xFFF6F8FB),
+      lightPanel: Color(0xFFFFFFFF),
+      lightInput: Color(0xFFE9EFF7),
+      lightBorder: Color(0xFFCAD6E5),
+      lightInk: Color(0xFF212F45),
+      darkSurface: Color(0xFF141C28),
+      darkPanel: Color(0xFF1E2938),
+      darkInput: Color(0xFF29374B),
+      darkBorder: Color(0xFF39485E),
+      darkInk: Color(0xFFE1E9F6),
+    ),
+    ColorThemePref.apricot => const _Palette(
+      seed: Color(0xFF94543E),
+      accent: Color(0xFF66724F),
+      lightSurface: Color(0xFFFCF8F2),
+      lightPanel: Color(0xFFFFFDF9),
+      lightInput: Color(0xFFF3EBE2),
+      lightBorder: Color(0xFFE1D4C4),
+      lightInk: Color(0xFF3D302B),
+      darkSurface: Color(0xFF221D1A),
+      darkPanel: Color(0xFF2F2925),
+      darkInput: Color(0xFF3F342D),
+      darkBorder: Color(0xFF52453C),
+      darkInk: Color(0xFFF2E6DC),
+    ),
     ColorThemePref.inkTeal => const _Palette(
       seed: Color(0xFF1F5C6B),
       accent: Color(0xFFC45C26),
@@ -393,6 +421,24 @@ class _Palette {
 
 /// Editorial desk themes driven by [UiPrefs] color / corner choices.
 class AppTheme {
+  // Keep the hit box fixed and animate only the contents under the finger.
+  static Widget _pressFeedback(
+    BuildContext context,
+    Set<WidgetState> states,
+    Widget? child,
+  ) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return child ?? const SizedBox.shrink();
+    }
+    final pressed = states.contains(WidgetState.pressed);
+    return AnimatedScale(
+      scale: pressed ? .96 : 1,
+      duration: Duration(milliseconds: pressed ? 80 : 190),
+      curve: Curves.easeOutCubic,
+      child: child,
+    );
+  }
+
   static const _cjkFallback = <String>[
     'Microsoft YaHei UI',
     'Microsoft YaHei',
@@ -410,17 +456,15 @@ class AppTheme {
   static ThemeData dark([UiPrefs ui = const UiPrefs()]) =>
       _base(Brightness.dark, ui);
 
-  static ThemeData _base(Brightness brightness, UiPrefs ui) {
+  static ColorScheme colors(Brightness brightness, ColorThemePref theme) {
     final isDark = brightness == Brightness.dark;
-    final palette = _Palette.of(ui.colorTheme);
-    final r = ui.cornerStyle.radiusMd;
-    final rLg = ui.cornerStyle.radiusLg;
+    final palette = _Palette.of(theme);
 
     final generated = ColorScheme.fromSeed(
       seedColor: palette.seed,
       brightness: brightness,
     );
-    final scheme = generated.copyWith(
+    return generated.copyWith(
       primary: isDark
           ? Color.lerp(palette.seed, Colors.white, 0.35)!
           : palette.seed,
@@ -450,7 +494,14 @@ class AppTheme {
           : Color.lerp(palette.lightBorder, palette.lightSurface, 0.35)!,
       shadow: isDark ? Colors.black : palette.lightInk,
     );
+  }
 
+  static ThemeData _base(Brightness brightness, UiPrefs ui) {
+    final isDark = brightness == Brightness.dark;
+    final palette = _Palette.of(ui.colorTheme);
+    final r = ui.cornerStyle.radiusMd;
+    final rLg = ui.cornerStyle.radiusLg;
+    final scheme = colors(brightness, ui.colorTheme);
     final border = scheme.outlineVariant;
     final inputFill = scheme.surfaceContainerHighest;
     final textTheme = _textTheme(scheme);
@@ -511,8 +562,13 @@ class AppTheme {
         backgroundColor: inputFill,
         selectedColor: scheme.primaryContainer,
         side: BorderSide.none,
-        labelStyle: TextStyle(color: scheme.onSurface, fontSize: 13),
-        secondaryLabelStyle: TextStyle(color: scheme.onPrimaryContainer),
+        labelStyle: textTheme.labelMedium?.copyWith(
+          color: scheme.onSurface,
+          fontSize: 13,
+        ),
+        secondaryLabelStyle: textTheme.labelMedium?.copyWith(
+          color: scheme.onPrimaryContainer,
+        ),
         padding: const EdgeInsets.symmetric(horizontal: 4),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(r - 2),
@@ -520,6 +576,7 @@ class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
+          foregroundBuilder: _pressFeedback,
           backgroundColor: scheme.primary,
           foregroundColor: scheme.onPrimary,
           minimumSize: const Size(48, 44),
@@ -529,6 +586,7 @@ class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
+          foregroundBuilder: _pressFeedback,
           foregroundColor: scheme.primary,
           side: BorderSide(color: border),
           minimumSize: const Size(48, 44),
@@ -544,7 +602,7 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(r - 2),
           ),
-        ),
+        ).copyWith(foregroundBuilder: _pressFeedback),
       ),
       listTileTheme: ListTileThemeData(
         selectedColor: scheme.primary,
@@ -558,7 +616,7 @@ class AppTheme {
         backgroundColor: isDark
             ? Color.lerp(palette.darkPanel, Colors.black, 0.15)!
             : palette.lightInk,
-        contentTextStyle: const TextStyle(color: Colors.white),
+        contentTextStyle: textTheme.bodyMedium?.copyWith(color: Colors.white),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(r)),
       ),
       dialogTheme: DialogThemeData(

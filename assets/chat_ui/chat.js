@@ -22,6 +22,30 @@
   let streaming = false;
   let busy = false;
   let following = true;
+  const mobile = matchMedia("(max-width:600px)");
+  const jump = byId("bottom");
+  let followFrame = 0;
+
+  // Layout may change twice in one frame (keyboard, growing draft, reply).
+  // Read the final height just once, and respect a manual scroll meanwhile.
+  function followLatest() {
+    if (followFrame || !following || !rows.size) return;
+    followFrame = requestAnimationFrame(() => {
+      followFrame = 0;
+      if (following && rows.size) reader.scrollTop = reader.scrollHeight;
+    });
+  }
+
+  function fitDraft() {
+    if (!mobile.matches) {
+      draft.style.height = "";
+      return;
+    }
+    draft.style.height = "0px";
+    draft.style.height = draft.scrollHeight + "px";
+  }
+  window.addEventListener("resize", fitDraft);
+  if (window.ResizeObserver) new ResizeObserver(followLatest).observe(reader);
 
   function send(action, value) {
     const packet = JSON.stringify({ session, conversation, action, value, revision });
@@ -49,10 +73,15 @@
     return element;
   }
 
-  function updateMessage(message) {
+  function updateMessage(message, entering) {
     let row = rows.get(message.id);
     if (!row) {
       row = document.createElement("article");
+      row.className = message.role;
+      if (entering) {
+        row.classList.add("arrive");
+        row.addEventListener("animationend", () => row.classList.remove("arrive"), {once:true});
+      }
       const author = document.createElement("div");
       author.className = "author";
       const details = document.createElement("details");
@@ -67,18 +96,25 @@
       rows.set(message.id, row);
     }
     const [author, details, body] = row.children;
-    row.className = message.role;
     body.classList.toggle("plain", message.html == null);
-    author.textContent = message.label;
+    if (author.textContent !== message.label) author.textContent = message.label;
     author.hidden = message.role === "assistant" && message.label === "Expert Chat";
     details.hidden = !message.reasoning;
-    details.lastChild.textContent = message.reasoning || "";
+    if (details.lastChild.textContent !== (message.reasoning || "")) {
+      details.lastChild.textContent = message.reasoning || "";
+    }
     if (message.html != null) {
       const template = document.createElement("template");
       template.innerHTML = message.html;
       body.replaceChildren(copyMarkup(template.content));
     } else {
-      body.textContent = message.text;
+      // The usual plain streaming update only adds a suffix.
+      const old = body.firstChild;
+      if (old?.nodeType === Node.TEXT_NODE && !old.nextSibling && message.text.startsWith(old.data)) {
+        old.appendData(message.text.slice(old.length));
+      } else {
+        body.textContent = message.text;
+      }
     }
   }
 
@@ -120,6 +156,8 @@
   }
   window.expertChatSession = session;
   window.renderChat = state => {
+    const entering = mobile.matches && !state.reduceMotion && state.streamingHere && !streaming &&
+      (conversation === state.conversation || (busy && conversation == null));
     if (conversation !== state.conversation) {
       setMenu(false);
       conversation = state.conversation;
@@ -127,9 +165,10 @@
       messages.replaceChildren();
       revision = 0;
       following = true;
+      jump.hidden = true;
     }
     renderHistory(state);
-    for (const message of state.changed) updateMessage(message);
+    for (const message of state.changed) updateMessage(message, entering);
     if (state.order) {
       const ids = new Set(state.order);
       for (const [id, row] of rows) {
@@ -140,19 +179,31 @@
         if (messages.children[index] !== row) messages.insertBefore(row, messages.children[index] || null);
       });
     }
-    if (state.revision >= revision && draft.value !== state.draft) draft.value = state.draft;
+    if (state.revision >= revision && draft.value !== state.draft) {
+      draft.value = state.draft;
+      fitDraft();
+    }
     streaming = state.streamingHere;
     busy = state.busy;
-    document.body.dataset.empty = String(rows.size === 0);
-    byId("welcome").hidden = rows.size > 0;
-    byId("greeting").textContent = state.ready ? "今天想聊点什么？" : "开始一段对话";
-    for (const button of document.querySelectorAll(".quick-actions button")) {
-      const action = button.dataset.action;
-      button.hidden = action === "setup" ? state.ready : !state.ready || (action === "recent" && !state.recent);
+    const last = messages.lastElementChild;
+    if (last?.classList.contains("assistant")) {
+      last.classList.toggle("waiting", streaming && last.querySelector("details").hidden);
     }
-    const recent = document.querySelector('[data-action="recent"]');
-    recent.title = state.recent || "";
-    byId("recent-subtitle").textContent = state.recent || "";
+    if (state.order || !rows.size) {
+      document.body.dataset.empty = String(rows.size === 0);
+      byId("welcome").hidden = rows.size > 0;
+      if (!rows.size) {
+        byId("greeting").textContent = state.ready ? "今天想聊点什么？" : "开始一段对话";
+        document.querySelector(".setup-note").hidden = state.ready;
+        for (const button of document.querySelectorAll(".quick-actions button")) {
+          const action = button.dataset.action;
+          button.hidden = action === "setup" ? state.ready : !state.ready || (action === "recent" && !state.recent);
+        }
+        document.querySelector('[data-action="recent"]').title = state.recent || "";
+        byId("recent-subtitle").textContent = state.recent || "";
+      }
+    }
+    document.body.dataset.reduceMotion = String(!!state.reduceMotion);
     byId("effortCtl").hidden = !state.thinking || !state.supportsEffort;
     for (const b of document.querySelectorAll("[data-effort]")) {
       b.setAttribute("aria-pressed", String(b.dataset.effort === state.effort));
@@ -169,11 +220,11 @@
     const search = document.querySelector('[data-action="search"]');
     search.setAttribute("aria-pressed", state.searchEnabled);
     const searchLabel = byId("searchLab");
-    searchLabel.textContent = state.searchLabel;
+    if (searchLabel.textContent !== state.searchLabel) searchLabel.textContent = state.searchLabel;
     searchLabel.dataset.short = state.searchEnabled ? state.searchLabel.replace(/^联网\s*·?\s*/, "") || "联网" : "关";
     search.setAttribute("aria-label", state.searchLabel);
     updateButton();
-    if (following) reader.scrollTop = reader.scrollHeight;
+    followLatest();
   };
 
   document.addEventListener("click", event => {
@@ -186,7 +237,7 @@
     if (action) send(action, draft.value);
   });
   document.querySelector(".effort-select").addEventListener("change", e => send("effort-" + e.target.value));
-  draft.addEventListener("input", () => { revision++; send("draft", draft.value); updateButton(); });
+  draft.addEventListener("input", () => { revision++; fitDraft(); send("draft", draft.value); updateButton(); });
   draft.addEventListener("paste", event => {
     if (event.clipboardData?.files.length) { event.preventDefault(); send("pasteFile", draft.value); }
   });
@@ -214,10 +265,15 @@
     else if (!busy && draft.value.trim()) { busy = true; updateButton(); send("send", draft.value); }
   });
   reader.addEventListener("scroll", () => {
+    if (!rows.size) return;
     const atBottom = reader.scrollHeight - reader.scrollTop - reader.clientHeight < 80;
     if (following !== atBottom) { following = atBottom; send("following", atBottom); }
-    byId("bottom").hidden = atBottom;
+    jump.hidden = atBottom;
   });
-  byId("bottom").onclick = () => { reader.scrollTop = reader.scrollHeight; };
+  jump.onclick = () => {
+    const smooth = mobile.matches && document.body.dataset.reduceMotion !== "true" &&
+      !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    reader.scrollTo({top:reader.scrollHeight, behavior:smooth ? "smooth" : "auto"});
+  };
   send("ready");
 })();

@@ -15,8 +15,13 @@
 </aside>
 <main aria-label="会话内容" id="reader" tabindex="0">
 <section id="welcome">
-
+<svg class="welcome-mark" aria-hidden="true" viewBox="0 0 72 64" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round">
+  <path opacity=".42" d="M21 20C36 20 36 7 51 7"/>
+  <path d="M10 39C32 39 40 18 62 18"/>
+  <path opacity=".72" d="M21 50C36 50 36 37 51 37"/>
+</svg>
 <h1 id="greeting">今天想聊点什么？</h1>
+<p class="setup-note" hidden>连接你使用的模型，就可以开始聊天了。</p>
 <div class="quick-actions">
 <button data-action="setup" hidden=""><svg aria-hidden="true" viewbox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"></path></svg><span>连接模型，开始使用</span></button>
 <button data-action="recent" hidden=""><svg aria-hidden="true" viewbox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3.5 2"></path></svg><span>继续最近会话<small id="recent-subtitle"></small></span></button>
@@ -26,13 +31,14 @@
 </div></section>
 <section aria-label="消息" id="messages"></section>
 </main>
-<button aria-label="回到最新消息" class="jump" hidden="" id="bottom">↓</button>
 <footer>
+<button aria-label="回到最新消息" class="jump" hidden="" id="bottom">↓</button>
 <form id="composer">
 <div id="add-menu" hidden aria-label="附件和会话操作">
   <button type="button" data-action="attach">上传文档</button>
   <button type="button" data-action="photo">选择图片</button>
   <button type="button" data-action="library">从资料库添加</button>
+  <button type="button" data-action="voice" class="mobile-voice">语音对话</button>
   <button type="button" data-action="advanced">更多会话操作</button>
 </div>
 <textarea aria-label="消息" id="draft" placeholder="写下你的想法…" rows="2"></textarea>

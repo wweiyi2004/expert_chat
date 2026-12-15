@@ -350,6 +350,9 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).last,
     );
+    // The tile can be built in the cache just below the viewport.
+    // Paint the final scroll position before hit testing it.
+    await tester.pumpAndSettle();
     await tester.tap(find.text('更多外观设置'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(

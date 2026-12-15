@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme.dart';
 import '../../../data/ui_prefs.dart';
 import '../../chat/widgets/previewable_code_block.dart';
 import '../../chat/widgets/streaming_markdown.dart';
@@ -25,20 +26,22 @@ class ColorThemeLivePreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final seed = Color(theme.previewArgb);
-    final accent = Color(theme.accentPreviewArgb);
     final dark = _preferDark(context);
-    final surface = dark
-        ? Color.lerp(const Color(0xFF121418), seed, 0.18)!
-        : Color.lerp(const Color(0xFFF7F5F1), seed, 0.08)!;
-    final panel = dark
-        ? Color.lerp(surface, Colors.white, 0.06)!
-        : Color.lerp(surface, Colors.white, 0.55)!;
-    final ink = dark ? const Color(0xFFE8EEF5) : const Color(0xFF1C2430);
-    final muted = ink.withValues(alpha: 0.55);
+    final colors = AppTheme.colors(
+      dark ? Brightness.dark : Brightness.light,
+      theme,
+    );
+    final seed = colors.primary;
+    final accent = colors.secondary;
+    final surface = colors.surface;
+    final panel = colors.surfaceContainer;
+    final ink = colors.onSurface;
+    final muted = colors.onSurfaceVariant;
 
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 220),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 220),
       curve: Curves.easeOutCubic,
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
       decoration: BoxDecoration(
@@ -126,23 +129,24 @@ class ColorThemeLivePreview extends StatelessWidget {
                   bottomRight: Radius.circular(6),
                 ),
               ),
-              child: const Text(
+              child: Text(
                 '看起来不错，就用这套。',
                 style: TextStyle(
                   fontSize: 12.5,
                   height: 1.4,
-                  color: Colors.white,
+                  color: colors.onPrimary,
                 ),
               ),
             ),
           ),
           const SizedBox(height: 10),
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               _PreviewChip(color: seed, label: '主色'),
-              const SizedBox(width: 8),
               _PreviewChip(color: accent, label: '强调'),
-              const Spacer(),
               Text(
                 theme.description,
                 style: TextStyle(fontSize: 11, color: muted),
@@ -217,154 +221,161 @@ class ColorThemePicker extends StatelessWidget {
             : width >= 420
             ? 3
             : 2;
-        return GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: ColorThemePref.values.length,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: cross,
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: 0.92,
-          ),
-          itemBuilder: (context, index) {
-            final theme = ColorThemePref.values[index];
-            final isOn = theme == selected;
-            final seed = Color(theme.previewArgb);
-            final accent = Color(theme.accentPreviewArgb);
-            return Material(
-              color: Colors.transparent,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(16),
-                onTap: () => onSelected(theme),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  curve: Curves.easeOutCubic,
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainer,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: isOn
-                          ? seed
-                          : scheme.outlineVariant.withValues(alpha: 0.85),
-                      width: isOn ? 2 : 1,
-                    ),
-                    boxShadow: isOn
-                        ? [
-                            BoxShadow(
-                              color: seed.withValues(alpha: 0.22),
-                              blurRadius: 14,
-                              offset: const Offset(0, 4),
-                            ),
-                          ]
-                        : null,
+        final tileWidth = (width - 10 * (cross - 1)) / cross;
+        final tileHeight = 86 + MediaQuery.textScalerOf(context).scale(68);
+        Widget tile(ColorThemePref theme) {
+          final isOn = theme == selected;
+          final seed = Color(theme.previewArgb);
+          final accent = Color(theme.accentPreviewArgb);
+          return Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => onSelected(theme),
+              child: AnimatedContainer(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainer,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: isOn
+                        ? seed
+                        : scheme.outlineVariant.withValues(alpha: 0.85),
+                    width: isOn ? 2 : 1,
                   ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        flex: 5,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            DecoratedBox(
+                  boxShadow: isOn
+                      ? [
+                          BoxShadow(
+                            color: seed.withValues(alpha: 0.22),
+                            blurRadius: 14,
+                            offset: const Offset(0, 4),
+                          ),
+                        ]
+                      : null,
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      height: 62,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  seed,
+                                  Color.lerp(seed, accent, 0.55)!,
+                                  accent,
+                                ],
+                                stops: const [0, 0.55, 1],
+                              ),
+                            ),
+                          ),
+                          // Soft paper wash so labels stay legible on neon seeds.
+                          Align(
+                            alignment: Alignment.bottomCenter,
+                            child: Container(
+                              height: 28,
                               decoration: BoxDecoration(
                                 gradient: LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
                                   colors: [
-                                    seed,
-                                    Color.lerp(seed, accent, 0.55)!,
-                                    accent,
+                                    Colors.black.withValues(alpha: 0),
+                                    Colors.black.withValues(alpha: 0.18),
                                   ],
-                                  stops: const [0, 0.55, 1],
                                 ),
                               ),
                             ),
-                            // Soft paper wash so labels stay legible on neon seeds.
-                            Align(
-                              alignment: Alignment.bottomCenter,
-                              child: Container(
-                                height: 28,
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      Colors.black.withValues(alpha: 0),
-                                      Colors.black.withValues(alpha: 0.18),
-                                    ],
+                          ),
+                          if (isOn)
+                            const Positioned(
+                              top: 8,
+                              right: 8,
+                              child: _SelectedBadge(),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              theme.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.labelLarge
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    color: isOn
+                                        ? scheme.primary
+                                        : scheme.onSurface,
                                   ),
-                                ),
+                            ),
+                            const SizedBox(height: 2),
+                            Expanded(
+                              child: Text(
+                                theme.description,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.labelSmall
+                                    ?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                      height: 1.2,
+                                    ),
                               ),
                             ),
-                            if (isOn)
-                              const Positioned(
-                                top: 8,
-                                right: 8,
-                                child: _SelectedBadge(),
-                              ),
+                            const SizedBox(height: 4),
+                            Row(
+                              children: [
+                                _Dot(color: seed),
+                                const SizedBox(width: 4),
+                                _Dot(color: accent),
+                                const Spacer(),
+                                if (theme == ColorThemePref.minimal)
+                                  Text(
+                                    '默认',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ],
                         ),
                       ),
-                      Expanded(
-                        flex: 4,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                theme.label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.labelLarge
-                                    ?.copyWith(
-                                      fontWeight: FontWeight.w800,
-                                      color: isOn ? seed : scheme.onSurface,
-                                    ),
-                              ),
-                              const SizedBox(height: 2),
-                              Expanded(
-                                child: Text(
-                                  theme.description,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.labelSmall
-                                      ?.copyWith(
-                                        color: scheme.onSurfaceVariant,
-                                        height: 1.2,
-                                      ),
-                                ),
-                              ),
-                              Row(
-                                children: [
-                                  _Dot(color: seed),
-                                  const SizedBox(width: 4),
-                                  _Dot(color: accent),
-                                  const Spacer(),
-                                  if (theme == ColorThemePref.minimal)
-                                    Text(
-                                      '默认',
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w700,
-                                        color: scheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
-            );
-          },
+            ),
+          );
+        }
+
+        return Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            for (final theme in ColorThemePref.values)
+              SizedBox(
+                width: tileWidth,
+                height: tileHeight,
+                child: tile(theme),
+              ),
+          ],
         );
       },
     );

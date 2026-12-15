@@ -503,12 +503,27 @@ class SettingsController extends AsyncNotifier<SettingsState> {
 
   Future<void> setChatSkills(ChatSkillCatalog catalog) async {
     final next = catalog.sanitize(legacySystemPrompt: _current.systemPrompt);
+    final prefs = ref.read(sharedPrefsProvider);
+    final previous = prefs.getString(kSettingsSystemPrompt);
+    // Write the compatibility field first. The catalog is authoritative on
+    // startup, so a failed write must not publish a new active prompt.
+    try {
+      if (!await prefs.setString(kSettingsSystemPrompt, next.fallback.prompt) ||
+          !await prefs.setString(kSettingsChatSkills, next.encode())) {
+        throw StateError('提示词保存失败');
+      }
+    } catch (_) {
+      if (previous == null) {
+        await prefs.remove(kSettingsSystemPrompt);
+      } else {
+        await prefs.setString(kSettingsSystemPrompt, previous);
+      }
+      rethrow;
+    }
+    if (!ref.mounted) return;
     state = AsyncData(
       _current.copyWith(chatSkills: next, systemPrompt: next.fallback.prompt),
     );
-    final prefs = ref.read(sharedPrefsProvider);
-    await prefs.setString(kSettingsChatSkills, next.encode());
-    await prefs.setString(kSettingsSystemPrompt, next.fallback.prompt);
   }
 
   /// Set the global preset/system prompt (persisted in shared preferences).

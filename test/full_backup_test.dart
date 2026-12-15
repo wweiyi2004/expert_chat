@@ -252,7 +252,7 @@ void main() {
     () async {
       final bytes = await legacyBackup();
       for (final change in <void Function(Map<String, dynamic>)>[
-        (p) => p['schemaVersion'] = 17,
+        (p) => p['schemaVersion'] = 18,
         (p) => p['schemaVersion'] = 14,
         (p) => p['schemaVersion'] = '15',
         (p) => p['tables']['projects'] = [],
@@ -273,6 +273,98 @@ void main() {
     },
   );
 
+  test(
+    'v16 archive preserves generations without guessing their protocol',
+    () async {
+      await seed();
+      await db
+          .into(db.generationRecords)
+          .insert(
+            GenerationRecordsCompanion.insert(
+              id: 'legacy-generation',
+              conversationId: const Value('c'),
+              messageId: const Value('a'),
+              originalPrompt: '原始描述',
+              optimizedPrompt: '发送描述',
+              revisedPrompt: const Value('返回描述'),
+              model: 'gemini-2.5-flash-image',
+              providerHost: 'https://media.example',
+              apiFormat: const Value('geminiNative'),
+              imageSize: '1024x1024',
+              createdAt: DateTime(2026),
+            ),
+          );
+      final payload = BackupCodec.decode(await service.exportBackup());
+      payload['schemaVersion'] = 16;
+      final row =
+          (payload['tables']['generation_records'] as List).single as Map;
+      row.remove('api_format');
+      final bytes = BackupCodec.encode(payload);
+      final preview = await service.preview(bytes);
+      expect(preview.sourceSchemaVersion, 16);
+      expect(preview.targetSchemaVersion, 17);
+      expect(preview.requiresUpgrade, isTrue);
+      await service.restoreCopies(preview);
+      final copied = (await db.select(db.generationRecords).get()).singleWhere(
+        (record) => record.id != 'legacy-generation',
+      );
+      expect(copied.apiFormat, isNull);
+      expect(copied.model, 'gemini-2.5-flash-image');
+      expect(copied.optimizedPrompt, '发送描述');
+      expect(copied.revisedPrompt, '返回描述');
+      expect(copied.providerHost, 'https://media.example');
+      expect(copied.imageSize, '1024x1024');
+      expect(copied.conversationId, isNot('c'));
+      expect(
+        BackupCodec.decode(
+          bytes,
+        )['tables']['generation_records'][0].containsKey('api_format'),
+        isFalse,
+      );
+
+      for (final mutate in <void Function(Map)>[
+        (r) => r['api_format'] = 'geminiNative',
+        (r) => r['future_field'] = 'must retain',
+        (r) => r.remove('model'),
+      ]) {
+        final invalid = BackupCodec.decode(bytes);
+        mutate(invalid['tables']['generation_records'][0] as Map);
+        await expectLater(
+          service.preview(BackupCodec.encode(invalid)),
+          throwsFormatException,
+        );
+      }
+      expect(await db.select(db.generationRecords).get(), hasLength(2));
+    },
+  );
+
+  test(
+    'v3.8.2 imports conversations while explicitly skipping host records',
+    () async {
+      final payload = BackupCodec.decode(await seed());
+      final old = payload['preferences'] as Map;
+      old['taskPlans.v1'] = '{}';
+      old['promptPresetsV1'] = '[]';
+      await prefs.setString('taskPlans.v1', 'keep');
+      final bytes = BackupCodec.encode(payload);
+      final preview = await service.preview(bytes);
+      expect(
+        preview.skippedKeys,
+        unorderedEquals(['taskPlans.v1', 'promptPresetsV1']),
+      );
+      expect(preview.count('conversations'), 1);
+      await service.restoreCopies(preview, restorePreferences: true);
+      expect(await db.select(db.conversations).get(), hasLength(2));
+      expect(prefs.getString('taskPlans.v1'), 'keep');
+      expect(BackupCodec.decode(bytes)['preferences']['taskPlans.v1'], '{}');
+      old['unknown'] = 'reject';
+      await expectLater(
+        service.preview(BackupCodec.encode(payload)),
+        throwsFormatException,
+      );
+    },
+  );
+
   testWidgets('upgraded backup preview explains unclassified conversations', (
     tester,
   ) async {
@@ -286,7 +378,7 @@ void main() {
     );
     expect(find.text('旧版备份已准备好转换'), findsOneWidget);
     expect(find.textContaining('未归类'), findsOneWidget);
-    expect(find.text('数据版本 15 → 16'), findsOneWidget);
+    expect(find.text('数据版本 15 → 17'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -512,6 +604,7 @@ void main() {
                 optimizedPrompt: 'u',
                 model: 'model',
                 providerHost: 'https://media.example',
+                apiFormat: const Value('geminiNative'),
                 imageSize: '1024x1024',
                 referencesJson: Value(
                   jsonEncode([
@@ -542,6 +635,10 @@ void main() {
           .where((g) => g.conversationId == imported.id)
           .toList();
       expect(gens, hasLength(2));
+      expect(
+        gens.every((record) => record.apiFormat == 'geminiNative'),
+        isTrue,
+      );
       expect(
         gens
             .singleWhere((g) => g.parentGenerationId != null)
